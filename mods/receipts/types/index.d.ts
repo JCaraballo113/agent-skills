@@ -2,10 +2,12 @@ export type Outcome = 'held-up' | 'sent-back' | 'let-through'
 
 export type Mark = 'holds' | 'wrong' | 'unopened' | 'unquoted' | 'fixed'
 
+export type EntryKind = 'reference' | 'command' | 'name'
+
 export type Entry = {
   mark: Mark
+  kind: EntryKind
   claim: string
-  isRunClaim: boolean
   lines?: string
   struckLines?: string
   code?: string
@@ -22,6 +24,7 @@ export type Ledger = {
   maxSendBacks: number
   citations: number
   runClaims: number
+  names: number
   wrong: Entry[]
   fixed: Entry[]
   unquoted: Entry[]

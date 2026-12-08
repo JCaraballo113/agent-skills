@@ -60,7 +60,7 @@ const WORD_CHARACTER = /\w/
 const BRACKETS: Record<string, string> = { ')': '(', ']': '[', '}': '{' }
 
 export const DOCUMENT = /\.(md|mdx|markdown|txt)$/i
-const KNOWN_ENDINGS = new Set(
+export const KNOWN_ENDINGS = new Set(
   [
     'ts tsx mts cts js jsx mjs cjs json jsonc json5 md mdx markdown txt',
     'py pyi rb go rs java kt kts swift c h cc cpp cxx hpp hh mm cs fs php sol sql',

@@ -3,6 +3,7 @@ import type { EngineInterface, Register, SessionMessage, ToolUseSummary } from '
 import type { Ledger } from '../types'
 import { drawBand, drawLedger, type Table } from './draw'
 import { buildLedger, failedEntries, type SentBack } from './ledger'
+import { checkNames, describeNameFailures, scanNames, uniqueNames, type FindHits, type Hit, type Name, type ReadLines } from './names'
 import {
   checkReceipts,
   describeFailures,
@@ -25,8 +26,10 @@ const RELAYING_TOOLS = new Set(['Agent', 'Task'])
 const PLUGIN = 'receipts'
 const PANE = 'receipts-ledger'
 const PANE_TITLE = 'Receipts'
+const SEARCH_FLAGS = ['-nIwFz', '--no-color', '--untracked', '--full-name']
+const NO_MATCH = 1
 
-const latestLedger = atom({ plugin: 'receipts', key: 'ledger' } as const, null, { shape: 'ledger-1' })
+const latestLedger = atom({ plugin: 'receipts', key: 'ledger' } as const, null, { shape: 'ledger-2' })
 const isLedgerOpen = atom({ plugin: 'receipts', key: 'isLedgerOpen' } as const, false)
 
 type Loop = {
@@ -45,6 +48,19 @@ type Written = {
   isWholeFile: boolean
   edits: string[]
 }
+
+type WrittenDocument = {
+  name: string
+  text: string
+  isOwnLine: (line: number) => boolean
+}
+
+type Repository = {
+  root: string
+  files: readonly string[]
+}
+
+type FindRepository = () => Promise<Repository | undefined>
 
 const loops = new Map<string, Loop>()
 
@@ -116,16 +132,22 @@ async function verdict(
   const isCaughtUp = await catchUp($, loop, agentId)
   const text = message ?? ''
   const canSeeHistory = isCaughtUp && loop.isHistoryWhole
-  const found = [...findReceipts(text), ...(await writtenReceipts($, loop))]
+  const documents = await writtenDocuments($, loop)
+  const repository = repositoryAt($, cwd)
+  const found = [...findReceipts(text), ...documents.flatMap(writtenReceipts)]
   const { citations: receipts, failures } = await checkReceipts(
     found,
-    candidateReader($, cwd),
+    candidateReader($, cwd, repository),
     canSeeHistory ? (path, lines) => wasOpened(loop.seen, path, lines) : undefined,
   )
   const claims = canSeeHistory ? findRunClaims(text) : []
   const runFailures = checkRunClaims(claims, loop.runs, text)
-  const failed = failures.length + runFailures.length
-  const checked = { receipts, failures, claims, runFailures, runs: loop.runs }
+  const names = canSeeHistory ? uniqueNames([...scanNames(text), ...documents.flatMap(writtenNames)]) : []
+  const { named, failures: nameFailures } = await checkNames(names, hitFinder($, repository), lineReader($, repository), (path, lines) =>
+    wasOpened(loop.seen, path, lines),
+  )
+  const failed = failures.length + runFailures.length + nameFailures.length
+  const checked = { receipts, failures, claims, runFailures, runs: loop.runs, named, nameFailures }
   const standing = { isSubagent: agentId !== undefined, hasReadHistory: canSeeHistory, maxSendBacks: MAX_BLOCKS_IN_A_ROW }
   const counts = {
     citations: receipts.length,
@@ -133,13 +155,15 @@ async function verdict(
     failedCitations: failures.length,
     claims: claims.length,
     failedClaims: runFailures.length,
+    names: named.length,
+    failedNames: nameFailures.length,
     hasReadHistory: canSeeHistory,
     isSubagent: agentId !== undefined,
   }
 
   if (failed === 0) {
     const ledger = buildLedger(checked, loop.sentBack, { ...standing, outcome: 'held-up', sendBacks: loop.blocksInARow })
-    if (receipts.length + claims.length > 0) endStreak(loop)
+    if (receipts.length + claims.length + named.length > 0) endStreak(loop)
 
     return { reason: undefined, tally: { ...counts, outcome: 'held-up' }, ledger }
   }
@@ -159,6 +183,7 @@ async function verdict(
 
   const reason = [
     ...(failures.length > 0 ? [describeFailures(failures, receipts.length)] : []),
+    ...(nameFailures.length > 0 ? [describeNameFailures(nameFailures)] : []),
     ...(runFailures.length > 0 ? [describeRunFailures(runFailures)] : []),
   ].join('\n\n')
 
@@ -291,7 +316,7 @@ function noteToolUse(loop: Loop, use: ToolUseSummary): void {
   if (typeof use.input.new_string === 'string' && use.input.new_string !== '') written.edits.push(use.input.new_string)
 }
 
-async function writtenReceipts($: EngineInterface, loop: Loop): Promise<Receipt[]> {
+async function writtenDocuments($: EngineInterface, loop: Loop): Promise<WrittenDocument[]> {
   const perFile = await Promise.all(
     [...loop.written].map(async ([path, written]) => {
       const text = await readText($, path)
@@ -303,14 +328,24 @@ async function writtenReceipts($: EngineInterface, loop: Loop): Promise<Receipt[
       const name = path.split('/').at(-1) ?? path
       const isOwnLine = written.isWholeFile ? () => true : ownLines(text, written.edits)
 
-      return uniqueReceipts(scanReceipts(text).filter(receipt => isOwnLine(receipt.foundAtLine))).map(receipt => ({
-        ...receipt,
-        writtenIn: name,
-      }))
+      return [{ name, text, isOwnLine }]
     }),
   )
 
   return perFile.flat()
+}
+
+function writtenReceipts({ name, text, isOwnLine }: WrittenDocument): Receipt[] {
+  return uniqueReceipts(scanReceipts(text).filter(receipt => isOwnLine(receipt.foundAtLine))).map(receipt => ({
+    ...receipt,
+    writtenIn: name,
+  }))
+}
+
+function writtenNames({ name, text, isOwnLine }: WrittenDocument): Name[] {
+  return scanNames(text)
+    .filter(found => isOwnLine(found.foundAtLine))
+    .map(found => ({ ...found, writtenIn: name }))
 }
 
 function ownLines(text: string, edits: readonly string[]): (line: number) => boolean {
@@ -339,14 +374,50 @@ function joinBlocks(existing: string | undefined, added: string): string {
   return existing === undefined ? added : `${existing}\n\n${added}`
 }
 
-function candidateReader($: EngineInterface, cwd: string): ReadCandidates {
-  let trackedFiles: Promise<{ root: string; files: readonly string[] } | undefined> | undefined
+function repositoryAt($: EngineInterface, cwd: string): FindRepository {
+  let found: Promise<Repository | undefined> | undefined
 
-  const tracked = () => {
-    trackedFiles ??= listTrackedFiles($, cwd)
-    return trackedFiles
+  return () => {
+    found ??= listTrackedFiles($, cwd)
+    return found
   }
+}
 
+function hitFinder($: EngineInterface, repository: FindRepository): FindHits {
+  return async names => {
+    const repo = await repository()
+    if (repo === undefined) return undefined
+
+    try {
+      const words = names.flatMap(name => ['-e', name])
+      const searched = await $.process.run(['git', 'grep', ...SEARCH_FLAGS, ...words], { cwd: repo.root })
+      if (searched.exitCode === NO_MATCH) return []
+      if (searched.exitCode !== 0 || searched.isStdoutTruncated) return undefined
+
+      return searched.stdout.split('\n').flatMap(hitOf)
+    } catch {
+      return undefined
+    }
+  }
+}
+
+function hitOf(row: string): Hit[] {
+  const [path, line, ...text] = row.split('\0')
+  if (path === undefined || line === undefined || text.length === 0) return []
+
+  return [{ path, line: Number(line), text: text.join('\0').replace(/\r$/, '') }]
+}
+
+function lineReader($: EngineInterface, repository: FindRepository): ReadLines {
+  return async path => {
+    const repo = await repository()
+    const text = repo === undefined ? undefined : await readText($, `${repo.root}/${path}`)
+
+    return text?.split('\n')
+  }
+}
+
+function candidateReader($: EngineInterface, cwd: string, tracked: FindRepository): ReadCandidates {
   return async path => {
     const relative = path.replace(/^\.\//, '')
     if (relative.startsWith('/')) return present([await readText($, relative)])
@@ -365,10 +436,7 @@ function candidateReader($: EngineInterface, cwd: string): ReadCandidates {
   }
 }
 
-async function listTrackedFiles(
-  $: EngineInterface,
-  cwd: string,
-): Promise<{ root: string; files: readonly string[] } | undefined> {
+async function listTrackedFiles($: EngineInterface, cwd: string): Promise<Repository | undefined> {
   try {
     const top = await $.process.run(['git', 'rev-parse', '--show-toplevel'], { cwd })
     if (top.exitCode !== 0) return undefined
