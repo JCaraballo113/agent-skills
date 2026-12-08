@@ -367,20 +367,20 @@ code { font-family: var(--mono); font-size: 0.85em; background: var(--surface-2)
 .callout p { font-size: 0.875rem; line-height: 1.55; }
 .sec { display: grid; gap: 0.8rem; min-width: 0; }
 .sec-h { font-size: 0.8125rem; font-weight: 600; color: var(--text-2); }
-.ba { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.9fr); border-radius: var(--r); overflow: hidden; background: var(--code-bg); color: var(--code-text); }
+.ba { display: grid; grid-template-columns: minmax(0, 1fr); border-radius: var(--r); overflow: hidden; background: var(--code-bg); color: var(--code-text); }
 .ba-col { padding: 1.1rem 1.25rem 1.3rem; display: grid; gap: 1rem; align-content: start; min-width: 0; }
-.ba-col + .ba-col { border-left: 1px solid var(--code-line); }
+.ba-col + .ba-col { border-top: 1px solid var(--code-line); }
 .ba-h { font-size: 0.8rem; font-weight: 600; display: flex; gap: 0.5rem; align-items: baseline; }
 .ba-h span { font: 400 0.72rem var(--mono); color: var(--code-text-3); }
 .flow { display: grid; gap: 0.45rem; min-width: 0; }
 .flow-name { font-size: 0.8rem; color: var(--code-text-2); }
-.flow-line { display: flex; align-items: center; min-width: 0; }
+.flow-line { display: flex; flex-wrap: wrap; align-items: center; row-gap: 0.25rem; min-width: 0; }
 .node { flex: none; padding: 0.3rem 0.65rem; border-radius: 999px; border: 1px solid var(--code-text-3); font: 500 0.78rem/1.2 var(--mono); color: var(--code-text); }
 .node.pass { border-style: dashed; color: var(--code-text-2); }
-.edge { flex: 1 1 0; min-width: 3.5rem; position: relative; height: 2.9rem; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 1.6rem; }
+.edge { flex: 1 0 auto; min-width: 3.5rem; position: relative; height: 2.9rem; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 1.6rem; }
 .edge::before { content: ""; position: absolute; left: 4px; right: 6px; top: 50%; border-top: 1px solid var(--code-text-3); }
 .edge::after { content: ""; position: absolute; right: 4px; top: calc(50% - 3.5px); width: 7px; height: 7px; border-top: 1px solid var(--code-text-2); border-right: 1px solid var(--code-text-2); transform: rotate(45deg); }
-.edge-label { position: relative; font-size: 0.7rem; color: var(--code-text-3); padding: 0 0.3rem; text-align: center; line-height: 1.25; }
+.edge-label { position: relative; font-size: 0.7rem; color: var(--code-text-3); padding: 0 0.3rem; text-align: center; line-height: 1.25; white-space: nowrap; }
 .flow.blocked .edge::before { border-top-style: dashed; }
 .flow.blocked .edge::after { display: none; }
 .flow.blocked .edge { align-items: flex-start; padding: 1.85rem 0 0; }
@@ -433,8 +433,6 @@ code { font-family: var(--mono); font-size: 0.85em; background: var(--surface-2)
   .snip-more { position: sticky; left: 0; width: 100%; }
   .ov { grid-template-columns: minmax(0, 1fr); padding-top: 1.75rem; }
   .ov-l { position: static; }
-  .ba { grid-template-columns: minmax(0, 1fr); }
-  .ba-col + .ba-col { border-left: 0; border-top: 1px solid var(--code-line); }
   .chg { grid-template-columns: minmax(0, 1fr); gap: 0.2rem; }
   .chg .arrow { display: none; }
   .chg-was::before { content: "Before: "; }
@@ -798,8 +796,8 @@ function snippetHtml(f, line, to) {
 }
 
 /* ── header ── */
-$("pr-chip").textContent = `#${R.number}`;
-document.title = `Review #${R.number}: ${plain(R.title)}`;
+$("pr-chip").textContent = R.number ? `#${R.number}` : "";
+document.title = R.number ? `Review #${R.number}: ${plain(R.title)}` : `Review: ${plain(R.title)}`;
 function markerHtml(s) {
   if (s.ch) {
     const st = stepState(s.ch);
