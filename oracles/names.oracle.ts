@@ -48,9 +48,9 @@ type Look = 'strong' | 'capitals' | 'capitalized' | 'plain' | 'never'
 const POOL: readonly { name: string; look: Look }[] = [
   { name: 'recordOrder', look: 'strong' },
   { name: 'OrderService', look: 'strong' },
-  { name: 'check_wallet', look: 'strong' },
+  { name: 'check_parcel', look: 'strong' },
   { name: 'TTL_MS', look: 'strong' },
-  { name: 'CHAINS', look: 'capitals' },
+  { name: 'DEPOTS', look: 'capitals' },
   { name: 'Vault', look: 'capitalized' },
   { name: 'enforce', look: 'plain' },
   { name: 'settle', look: 'plain' },

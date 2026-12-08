@@ -3,7 +3,7 @@ import { describe, expect, test } from 'claude-code/testing'
 import { findReceipts } from '../hooks/receipts'
 import { findRunClaims } from '../hooks/runs'
 import { emptySeen, noteText, wasOpened } from '../hooks/seen'
-import { SCREENING, CACHE, REVIEW, fakeDisk, read, used, ranCommand, stop } from './fakes'
+import { WAREHOUSE, CACHE, REVIEW, fakeDisk, read, used, ranCommand, stop } from './fakes'
 
 describe('finding citations', () => {
   test('reads locations, ranges, quotes and link targets', () => {
@@ -49,7 +49,7 @@ describe('checking a stop', () => {
     fakeDisk(on)
 
     const result = await $.classic.Stop(
-      stop('The chain lookup is at `src/screening.ts:2` `const chain = CHAINS.get(wallet.chainId)`, see [it](src/screening.ts:3-6).'),
+      stop('The depot lookup is at `src/warehouse.ts:2` `const depot = DEPOTS.get(parcel.depotId)`, see [it](src/warehouse.ts:3-6).'),
     )
 
     expect(result.block).toBeUndefined()
@@ -66,7 +66,7 @@ describe('checking a stop', () => {
   test('a quote on the wrong line is sent back with the right line', async ($, on) => {
     fakeDisk(on)
 
-    const result = await $.classic.Stop(stop("See `src/screening.ts:7` `record('unsupported_chain')`."))
+    const result = await $.classic.Stop(stop("See `src/warehouse.ts:7` `record('unsupported_depot')`."))
 
     expect(result.block).toContain('1 of 1 file references')
     expect(result.block).toContain('at line 4, not 7')
@@ -75,7 +75,7 @@ describe('checking a stop', () => {
   test('a quote that is nowhere in the file is sent back', async ($, on) => {
     fakeDisk(on)
 
-    const result = await $.classic.Stop(stop('See `src/screening.ts:2` `logger.warn(chain)`.'))
+    const result = await $.classic.Stop(stop('See `src/warehouse.ts:2` `logger.warn(depot)`.'))
 
     expect(result.block).toContain('the quoted text is not in the file')
   })
@@ -83,7 +83,7 @@ describe('checking a stop', () => {
   test('a line past the end of the file is sent back', async ($, on) => {
     fakeDisk(on)
 
-    const result = await $.classic.Stop(stop('See [screen](src/screening.ts:120).'))
+    const result = await $.classic.Stop(stop('See [locate](src/warehouse.ts:120).'))
 
     expect(result.block).toContain('the file has 8 lines')
   })
@@ -107,7 +107,7 @@ describe('checking a stop', () => {
   test('a quote cut with an ellipsis matches its parts in order', async ($, on) => {
     fakeDisk(on)
 
-    const result = await $.classic.Stop(stop('`src/screening.ts:3-5` `if (!chain) { … return null`'))
+    const result = await $.classic.Stop(stop('`src/warehouse.ts:3-5` `if (!depot) { … return null`'))
 
     expect(result.block).toBeUndefined()
   })
@@ -116,7 +116,7 @@ describe('checking a stop', () => {
     fakeDisk(on)
 
     const result = await $.classic.SubagentStop({
-      ...stop('Found it at `src/screening.ts:1` `return check(wallet, chain)`.'),
+      ...stop('Found it at `src/warehouse.ts:1` `return check(parcel, depot)`.'),
       agent_id: 'a1',
       agent_type: 'general-purpose',
       agent_transcript_path: '/tmp/a1.jsonl',
@@ -139,34 +139,34 @@ describe('checking a stop', () => {
 describe('what a loop has seen', () => {
   test('counts lines read with numbers, from a search, and from a diff', () => {
     const seen = emptySeen()
-    noteText(seen, ['src/screening.ts', '    2\t  const chain = CHAINS.get(wallet.chainId)'].join('\n'))
-    noteText(seen, "src/screening.ts:4:    record('unsupported_chain')")
-    noteText(seen, '+  return check(wallet, chain)')
+    noteText(seen, ['src/warehouse.ts', '    2\t  const depot = DEPOTS.get(parcel.depotId)'].join('\n'))
+    noteText(seen, "src/warehouse.ts:4:    record('unsupported_depot')")
+    noteText(seen, '+  return check(parcel, depot)')
 
-    expect(wasOpened(seen, 'src/screening.ts', ['  const chain = CHAINS.get(wallet.chainId)'])).toBe(true)
-    expect(wasOpened(seen, 'src/screening.ts', ["    record('unsupported_chain')"])).toBe(true)
-    expect(wasOpened(seen, 'src/screening.ts', ['  return check(wallet, chain)'])).toBe(true)
+    expect(wasOpened(seen, 'src/warehouse.ts', ['  const depot = DEPOTS.get(parcel.depotId)'])).toBe(true)
+    expect(wasOpened(seen, 'src/warehouse.ts', ["    record('unsupported_depot')"])).toBe(true)
+    expect(wasOpened(seen, 'src/warehouse.ts', ['  return check(parcel, depot)'])).toBe(true)
   })
 
   test('does not count lines it never showed, or a file it never named', () => {
     const seen = emptySeen()
-    noteText(seen, ['src/screening.ts', '1\texport function screen(wallet) {'].join('\n'))
+    noteText(seen, ['src/warehouse.ts', '1\texport function locate(parcel) {'].join('\n'))
 
-    expect(wasOpened(seen, 'src/screening.ts', ['  return check(wallet, chain)'])).toBe(false)
-    expect(wasOpened(seen, 'src/other.ts', ['export function screen(wallet) {'])).toBe(false)
+    expect(wasOpened(seen, 'src/warehouse.ts', ['  return check(parcel, depot)'])).toBe(false)
+    expect(wasOpened(seen, 'src/other.ts', ['export function locate(parcel) {'])).toBe(false)
   })
 
   test('short lines such as a closing brace need no proof', () => {
     const seen = emptySeen()
-    noteText(seen, 'src/screening.ts')
+    noteText(seen, 'src/warehouse.ts')
 
-    expect(wasOpened(seen, 'src/screening.ts', ['  }', ''])).toBe(true)
+    expect(wasOpened(seen, 'src/warehouse.ts', ['  }', ''])).toBe(true)
   })
 })
 
 describe('checking that the writer opened what it cites', () => {
   test('a citation to lines it never opened is sent back', async ($, on) => {
-    fakeDisk(on, { history: [read(SCREENING)] })
+    fakeDisk(on, { history: [read(WAREHOUSE)] })
 
     const result = await $.classic.Stop(stop('The TTL is `core/src/cache.ts:1` `TTL_MS = 30_000`.'))
 
@@ -177,7 +177,7 @@ describe('checking that the writer opened what it cites', () => {
 
   test('a subagent report that quotes the code does not count as opening it', async ($, on) => {
     const report = used('Agent', { prompt: 'Find the TTL.' }, ['cache.ts', 'export const TTL_MS = 30_000'].join('\n'))
-    fakeDisk(on, { history: [read(SCREENING), report] })
+    fakeDisk(on, { history: [read(WAREHOUSE), report] })
 
     const result = await $.classic.Stop(stop('The TTL is `core/src/cache.ts:1` `TTL_MS = 30_000`.'))
 
@@ -197,7 +197,7 @@ describe('checking that the writer opened what it cites', () => {
     fakeDisk(on, { history: [] })
 
     const result = await $.classic.SubagentStop({
-      ...stop('Found it at `src/screening.ts:7` `return check(wallet, chain)`.'),
+      ...stop('Found it at `src/warehouse.ts:7` `return check(parcel, depot)`.'),
       agent_id: 'a2',
       agent_type: 'general-purpose',
       agent_transcript_path: '/tmp/a2.jsonl',
@@ -231,7 +231,7 @@ describe('file references that used to slip through', () => {
   test('a wrong file reference with no backticks is sent back', async ($, on) => {
     fakeDisk(on)
 
-    const result = await $.classic.Stop(stop('The lookup is at src/screening.ts:7 `const chain = CHAINS.get(wallet.chainId)`.'))
+    const result = await $.classic.Stop(stop('The lookup is at src/warehouse.ts:7 `const depot = DEPOTS.get(parcel.depotId)`.'))
 
     expect(result.block).toContain('at line 2, not 7')
   })
@@ -247,7 +247,7 @@ describe('file references that used to slip through', () => {
   test('a stray backtick earlier on the line hides nothing', async ($, on) => {
     fakeDisk(on)
 
-    const result = await $.classic.Stop(stop("Mind the ` mark. See `src/screening.ts:7` `record('unsupported_chain')`."))
+    const result = await $.classic.Stop(stop("Mind the ` mark. See `src/warehouse.ts:7` `record('unsupported_depot')`."))
 
     expect(result.block).toContain('at line 4, not 7')
   })
@@ -273,11 +273,11 @@ describe('file references that used to slip through', () => {
 
   test('a quote in double backticks, after a colon, or on the next line is checked', async ($, on) => {
     fakeDisk(on)
-    const quote = "record('unsupported_chain')"
+    const quote = "record('unsupported_depot')"
 
-    const doubled = await $.classic.Stop({ ...stop(`See \`src/screening.ts:7\` \`\`${quote}\`\`.`), session_id: 'doubled' })
-    const afterColon = await $.classic.Stop({ ...stop(`See \`src/screening.ts:7\`: \`${quote}\`.`), session_id: 'colon' })
-    const nextLine = await $.classic.Stop({ ...stop(`See \`src/screening.ts:7\`\n\`${quote}\`.`), session_id: 'next-line' })
+    const doubled = await $.classic.Stop({ ...stop(`See \`src/warehouse.ts:7\` \`\`${quote}\`\`.`), session_id: 'doubled' })
+    const afterColon = await $.classic.Stop({ ...stop(`See \`src/warehouse.ts:7\`: \`${quote}\`.`), session_id: 'colon' })
+    const nextLine = await $.classic.Stop({ ...stop(`See \`src/warehouse.ts:7\`\n\`${quote}\`.`), session_id: 'next-line' })
 
     for (const result of [doubled, afterColon, nextLine]) expect(result.block).toContain('at line 4, not 7')
   })
@@ -285,7 +285,7 @@ describe('file references that used to slip through', () => {
   test('a quote cut inside a word does not count as found', async ($, on) => {
     fakeDisk(on)
 
-    const result = await $.classic.Stop(stop('See `src/screening.ts:2` `onst chain = CHAINS.get(wallet.chainId)`.'))
+    const result = await $.classic.Stop(stop('See `src/warehouse.ts:2` `onst depot = DEPOTS.get(parcel.depotId)`.'))
 
     expect(result.block).toContain('Quote whole words')
   })
@@ -293,7 +293,7 @@ describe('file references that used to slip through', () => {
   test('a cut quote whose parts are far apart is told the lines it runs over', async ($, on) => {
     fakeDisk(on)
 
-    const result = await $.classic.Stop(stop('See `src/screening.ts:1` `export function screen … return check(wallet, chain)`.'))
+    const result = await $.classic.Stop(stop('See `src/warehouse.ts:1` `export function locate … return check(parcel, depot)`.'))
 
     expect(result.block).toContain('runs from line 1 to line 7, not 1. Cite 1-7.')
   })
@@ -302,8 +302,8 @@ describe('file references that used to slip through', () => {
     const statuses: (string | undefined)[] = []
     fakeDisk(on, { statuses })
 
-    const matching = await $.classic.Stop({ ...stop('It ends at `src/screening.ts:8` `}`.'), session_id: 'matching' })
-    const missing = await $.classic.Stop({ ...stop('It ends at `src/screening.ts:1` `}`.'), session_id: 'missing' })
+    const matching = await $.classic.Stop({ ...stop('It ends at `src/warehouse.ts:8` `}`.'), session_id: 'matching' })
+    const missing = await $.classic.Stop({ ...stop('It ends at `src/warehouse.ts:1` `}`.'), session_id: 'missing' })
 
     expect(matching.block).toBeUndefined()
     expect(statuses[0]).toBe('receipts: checked 1 file reference, all correct · 1 checked by line numbers only')
@@ -326,8 +326,8 @@ describe('checking the files a loop wrote', () => {
   const wrote = (content: string) => used('Write', { file_path: REVIEW, content }, 'File created')
 
   test('a wrong citation in a written review is sent back with the file named', async ($, on) => {
-    const content = "The metric is at `src/screening.ts:7` `record('unsupported_chain')`.\n"
-    fakeDisk(on, { history: [read(SCREENING), wrote(content)], files: { [REVIEW]: content } })
+    const content = "The metric is at `src/warehouse.ts:7` `record('unsupported_depot')`.\n"
+    fakeDisk(on, { history: [read(WAREHOUSE), wrote(content)], files: { [REVIEW]: content } })
 
     const result = await $.classic.Stop(stop('Wrote the review.'))
 
@@ -336,8 +336,8 @@ describe('checking the files a loop wrote', () => {
   })
 
   test('a written review whose citations match finishes', async ($, on) => {
-    const content = "The metric is at `src/screening.ts:4` `record('unsupported_chain')`.\n"
-    fakeDisk(on, { history: [read(SCREENING), wrote(content)], files: { [REVIEW]: content } })
+    const content = "The metric is at `src/warehouse.ts:4` `record('unsupported_depot')`.\n"
+    fakeDisk(on, { history: [read(WAREHOUSE), wrote(content)], files: { [REVIEW]: content } })
 
     const result = await $.classic.Stop(stop('Wrote the review.'))
 
@@ -345,9 +345,9 @@ describe('checking the files a loop wrote', () => {
   })
 
   test('a citation since fixed in the file is left alone', async ($, on) => {
-    const written = "The metric is at `src/screening.ts:7` `record('unsupported_chain')`.\n"
-    const onDisk = "The metric is at `src/screening.ts:4` `record('unsupported_chain')`.\n"
-    fakeDisk(on, { history: [read(SCREENING), wrote(written)], files: { [REVIEW]: onDisk } })
+    const written = "The metric is at `src/warehouse.ts:7` `record('unsupported_depot')`.\n"
+    const onDisk = "The metric is at `src/warehouse.ts:4` `record('unsupported_depot')`.\n"
+    fakeDisk(on, { history: [read(WAREHOUSE), wrote(written)], files: { [REVIEW]: onDisk } })
 
     const result = await $.classic.Stop(stop('Fixed the review.'))
 
@@ -366,9 +366,9 @@ describe('checking the files a loop wrote', () => {
   })
 
   test('changing only the line number of a citation keeps it checked', async ($, on) => {
-    const edit = used('Edit', { file_path: REVIEW, old_string: '`src/screening.ts:7`', new_string: '`src/screening.ts:1`' }, 'File updated')
-    const onDisk = "The metric is at `src/screening.ts:1` `record('unsupported_chain')`.\n"
-    fakeDisk(on, { history: [read(SCREENING), edit], files: { [REVIEW]: onDisk } })
+    const edit = used('Edit', { file_path: REVIEW, old_string: '`src/warehouse.ts:7`', new_string: '`src/warehouse.ts:1`' }, 'File updated')
+    const onDisk = "The metric is at `src/warehouse.ts:1` `record('unsupported_depot')`.\n"
+    fakeDisk(on, { history: [read(WAREHOUSE), edit], files: { [REVIEW]: onDisk } })
 
     const result = await $.classic.Stop(stop('Fixed the line number.'))
 
@@ -399,8 +399,8 @@ describe('finding claims about a run', () => {
 
   test('reads a list of checks that share one verb', () => {
     expect(kinds('Typecheck, lint and all 191 admin tests pass.')).toEqual(['test', 'type-check', 'lint'])
-    expect(kinds('660 transit unit tests pass, tsc --noEmit exits 0, and eslint exits 0.')).toEqual(['test', 'type-check', 'lint'])
-    expect(kinds('Transit tests (627), typecheck and eslint pass.')).toEqual(['test', 'type-check', 'lint'])
+    expect(kinds('660 billing unit tests pass, tsc --noEmit exits 0, and eslint exits 0.')).toEqual(['test', 'type-check', 'lint'])
+    expect(kinds('Billing tests (627), typecheck and eslint pass.')).toEqual(['test', 'type-check', 'lint'])
     expect(kinds('Typecheck, eslint and prettier are clean.')).toEqual(['type-check', 'lint'])
   })
 
@@ -434,7 +434,7 @@ describe('checking a claim that a command passed', () => {
   const FAILING = '(pass) reads a file\n(fail) writes a file\n 27 pass\n 1 fail'
 
   test('a claim with no run behind it is sent back', async ($, on) => {
-    fakeDisk(on, { history: [read(SCREENING)] })
+    fakeDisk(on, { history: [read(WAREHOUSE)] })
 
     const result = await $.classic.Stop(stop('Done. All 28 tests pass.'))
 
@@ -517,7 +517,7 @@ describe('checking a claim that a command passed', () => {
   })
 
   test('a run from before the last code change is stale', async ($, on) => {
-    const edit = used('Edit', { file_path: SCREENING, old_string: 'a', new_string: 'b' }, 'File updated')
+    const edit = used('Edit', { file_path: WAREHOUSE, old_string: 'a', new_string: 'b' }, 'File updated')
     fakeDisk(on, { history: [ranCommand('pnpm test', PASSING), edit] })
 
     const result = await $.classic.Stop(stop('All tests pass.'))
@@ -526,7 +526,7 @@ describe('checking a claim that a command passed', () => {
   })
 
   test('a file changed by a shell command also makes a run stale', async ($, on) => {
-    const patch = ranCommand("sed -i '' 's/a/b/' src/screening.ts", '')
+    const patch = ranCommand("sed -i '' 's/a/b/' src/warehouse.ts", '')
     fakeDisk(on, { history: [ranCommand('pnpm test', PASSING), patch] })
 
     const result = await $.classic.Stop(stop('All tests pass.'))
@@ -584,9 +584,9 @@ describe('the tally under the prompt', () => {
 
   test('says what was checked when everything holds up', async ($, on) => {
     const statuses: (string | undefined)[] = []
-    fakeDisk(on, { statuses, history: [read(SCREENING), ranCommand('pnpm test', PASSING)] })
+    fakeDisk(on, { statuses, history: [read(WAREHOUSE), ranCommand('pnpm test', PASSING)] })
 
-    await $.classic.Stop(stop("The metric is at `src/screening.ts:4` `record('unsupported_chain')`, see [it](src/screening.ts:3-6). All tests pass."))
+    await $.classic.Stop(stop("The metric is at `src/warehouse.ts:4` `record('unsupported_depot')`, see [it](src/warehouse.ts:3-6). All tests pass."))
 
     expect(statuses).toEqual(['receipts: checked 2 file references and 1 claim about a command, all correct · 1 checked by line numbers only'])
   })
@@ -595,7 +595,7 @@ describe('the tally under the prompt', () => {
     const statuses: (string | undefined)[] = []
     fakeDisk(on, { statuses })
 
-    await $.classic.Stop(stop('See `src/ghost.ts:3` and `src/screening.ts:1`. All tests pass.'))
+    await $.classic.Stop(stop('See `src/ghost.ts:3` and `src/warehouse.ts:1`. All tests pass.'))
 
     expect(statuses).toEqual(['receipts: checked 2 file references and 1 claim about a command, asked Claude to fix 2 · 2 checked by line numbers only'])
   })

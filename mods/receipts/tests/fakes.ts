@@ -2,21 +2,21 @@ import type { On, ProcessRunResult, SessionMessage } from 'claude-code'
 
 export const CWD = '/repo/app'
 export const FILES: Record<string, string> = {
-  '/repo/app/src/screening.ts': [
-    'export function screen(wallet) {',
-    '  const chain = CHAINS.get(wallet.chainId)',
-    '  if (!chain) {',
-    "    record('unsupported_chain')",
+  '/repo/app/src/warehouse.ts': [
+    'export function locate(parcel) {',
+    '  const depot = DEPOTS.get(parcel.depotId)',
+    '  if (!depot) {',
+    "    record('unsupported_depot')",
     '    return null',
     '  }',
-    '  return check(wallet, chain)',
+    '  return check(parcel, depot)',
     '}',
     '',
   ].join('\n'),
   '/repo/packages/core/src/cache.ts': 'export const TTL_MS = 30_000\n',
 }
-export const TRACKED = ['app/src/screening.ts', 'packages/core/src/cache.ts']
-export const SCREENING = '/repo/app/src/screening.ts'
+export const TRACKED = ['app/src/warehouse.ts', 'packages/core/src/cache.ts']
+export const WAREHOUSE = '/repo/app/src/warehouse.ts'
 export const CACHE = '/repo/packages/core/src/cache.ts'
 export const REVIEW = '/repo/app/review.md'
 
@@ -66,7 +66,7 @@ const REPOSITORY = '/repo/'
 
 export function fakeDisk(
   on: On,
-  { history = [read(SCREENING), read(CACHE)], files = {}, statuses = [], isRepository = true, commands = [] }: Fakes = {},
+  { history = [read(WAREHOUSE), read(CACHE)], files = {}, statuses = [], isRepository = true, commands = [] }: Fakes = {},
 ) {
   const disk = { ...FILES, ...files }
 

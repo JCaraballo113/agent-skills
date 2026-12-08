@@ -247,7 +247,7 @@ type Plan = {
 }
 
 const FILE_NAMES = [
-  'src/screening.ts',
+  'src/warehouse.ts',
   'app/(shop)/page.tsx',
   'Makefile',
   'app/[id]/route.ts',
@@ -268,7 +268,7 @@ const NOT_REFS = [
   'The screen is 16:9 wide.',
   'We meet at 10:30 today.',
   'It reads `config.port:3000` there.',
-  'See https://example.com/src/screening.ts:3 online.',
+  'See https://example.com/src/warehouse.ts:3 online.',
   'Run `tools/run:10` by hand.',
   'It is written in `go:1` style.',
 ]

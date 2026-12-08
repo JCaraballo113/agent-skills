@@ -41,7 +41,7 @@ import { crashed, GOAL_DECISION, observing, seen, SKILL } from './shared'
 // The names a project may use, and the sentences a message may say about them
 // ---------------------------------------------------------------------------
 
-const POOL = ['recordOrder', 'OrderService', 'check_wallet', 'TTL_MS', 'limitFor']
+const POOL = ['recordOrder', 'OrderService', 'check_parcel', 'TTL_MS', 'limitFor']
 
 type Sentence = {
   /** The line or lines written, given the name as it stands in the message. */
