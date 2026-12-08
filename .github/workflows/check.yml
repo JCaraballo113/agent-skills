@@ -23,3 +23,7 @@ jobs:
         run: node --test skills/motion-brief/scripts/*.test.mjs
       - name: create-agent-team bot tests
         run: node --test skills/create-agent-team/bots/*.test.mjs
+      - name: receipts mod
+        run: |
+          claude plugin validate mods/receipts --strict
+          claude plugin test mods/receipts

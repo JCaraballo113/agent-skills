@@ -1,0 +1,9 @@
+{
+  "name": "receipts",
+  "version": "0.1.0",
+  "description": "Checks every file:line citation in Claude's and its subagents' final messages against the files on disk, and sends the message back when one does not match.",
+  "author": {
+    "name": "John Caraballo"
+  },
+  "repository": "https://github.com/JCaraballo113/agent-skills"
+}
