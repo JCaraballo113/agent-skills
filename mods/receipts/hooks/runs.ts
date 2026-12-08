@@ -10,7 +10,12 @@ export type RunClaim = {
 export type RunFailure = {
   claim: RunClaim
   problem: string
+  reason: 'not-run' | 'failed' | 'stale'
+  command?: string
+  output?: string
 }
+
+type RunProblem = Omit<RunFailure, 'claim'>
 
 export type ToolUse = {
   tool: string
@@ -161,8 +166,12 @@ export function checkRunClaims(claims: readonly RunClaim[], log: RunLog, message
 
   return claims.flatMap(claim => {
     const problem = problemWith(claim.kind, log, hasAdmittedFailure)
-    return problem === undefined ? [] : [{ claim, problem }]
+    return problem === undefined ? [] : [{ claim, ...problem }]
   })
+}
+
+export function commandFor(log: RunLog, kind: RunKind): string | undefined {
+  return log.latest[kind]?.command
 }
 
 export function describeRunFailures(failures: readonly RunFailure[]): string {
@@ -175,15 +184,26 @@ export function describeRunFailures(failures: readonly RunFailure[]): string {
   ].join('\n')
 }
 
-function problemWith(kind: RunKind, log: RunLog, hasAdmittedFailure: boolean): string | undefined {
+function problemWith(kind: RunKind, log: RunLog, hasAdmittedFailure: boolean): RunProblem | undefined {
   const latest = log.latest[kind]
 
-  if (latest === undefined) return `you have not run a ${kind} command in this conversation.`
-  if (latest.failure !== undefined) {
-    if (hasAdmittedFailure) return undefined
-    return `your latest ${kind} run failed (\`${latest.command}\`: ${latest.failure}) and your message does not say so.`
+  if (latest === undefined) {
+    return { reason: 'not-run', problem: `you have not run a ${kind} command in this conversation.` }
   }
-  if (latest.at < log.lastCodeChangeAt) return `you changed files after your last passing ${kind} run (\`${latest.command}\`).`
+
+  const { command, failure } = latest
+  if (failure !== undefined) {
+    if (hasAdmittedFailure) return undefined
+    return {
+      reason: 'failed',
+      command,
+      output: failure.replaceAll('`', ''),
+      problem: `your latest ${kind} run failed (\`${command}\`: ${failure}) and your message does not say so.`,
+    }
+  }
+  if (latest.at < log.lastCodeChangeAt) {
+    return { reason: 'stale', command, problem: `you changed files after your last passing ${kind} run (\`${command}\`).` }
+  }
 
   return undefined
 }

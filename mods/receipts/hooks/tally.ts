@@ -1,10 +1,12 @@
+import type { Outcome } from '../types'
+
 export type Tally = {
   citations: number
   unquotedCitations: number
   failedCitations: number
   claims: number
   failedClaims: number
-  outcome: 'held-up' | 'sent-back' | 'let-through'
+  outcome: Outcome
   hasReadHistory: boolean
   isSubagent: boolean
 }

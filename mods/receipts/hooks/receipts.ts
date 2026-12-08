@@ -15,7 +15,10 @@ type Location = Pick<Receipt, 'path' | 'start' | 'end'>
 export type Failure = {
   receipt: Receipt
   problem: string
+  quoteLine?: number
 }
+
+type Problem = Omit<Failure, 'receipt'>
 
 export type ReadCandidates = (path: string) => Promise<readonly string[]>
 
@@ -67,7 +70,7 @@ export async function checkReceipts(
   const checked = await Promise.all(
     receipts.map(async receipt => {
       const problem = problemWith(receipt, await readCandidates(receipt.path), seen)
-      return problem === undefined ? undefined : { receipt, problem }
+      return problem === undefined ? undefined : { receipt, ...problem }
     }),
   )
 
@@ -95,6 +98,10 @@ export function describeFailures(failures: readonly Failure[], total: number): s
       : []),
     'Format: `path:line` or `path:start-end`, optionally followed by the exact code in its own backticks, e.g. `src/a.ts:12` `const b = 2`.',
   ].join('\n')
+}
+
+export function isUnopened(failure: Failure): boolean {
+  return failure.problem === UNOPENED
 }
 
 export function withoutFencedBlocks(text: string): string {
@@ -172,8 +179,8 @@ function isFilePath(path: string): boolean {
   return extension !== undefined && !HOST_SUFFIXES.has(extension)
 }
 
-function problemWith(receipt: Receipt, candidates: readonly string[], seen: Seen | undefined): string | undefined {
-  if (candidates.length === 0) return 'no file at this path.'
+function problemWith(receipt: Receipt, candidates: readonly string[], seen: Seen | undefined): Problem | undefined {
+  if (candidates.length === 0) return { problem: 'no file at this path.' }
 
   const problems = candidates.map(text => problemInFile(receipt, text))
   const matching = candidates.filter((_, index) => problems[index] === undefined)
@@ -181,19 +188,19 @@ function problemWith(receipt: Receipt, candidates: readonly string[], seen: Seen
   if (seen === undefined) return undefined
 
   const isOpened = matching.some(text => wasOpened(seen, receipt.path, fileLines(text).slice(receipt.start - 1, receipt.end)))
-  return isOpened ? undefined : UNOPENED
+  return isOpened ? undefined : { problem: UNOPENED }
 }
 
 function fileLines(text: string): string[] {
   return text.endsWith('\n') ? text.slice(0, -1).split('\n') : text.split('\n')
 }
 
-function problemInFile(receipt: Receipt, text: string): string | undefined {
+function problemInFile(receipt: Receipt, text: string): Problem | undefined {
   const lines = fileLines(text)
   const { start, end, quote } = receipt
 
-  if (start < 1 || start > end) return `the line range ${start}-${end} is not valid.`
-  if (end > lines.length) return `the file has ${lines.length} lines.`
+  if (start < 1 || start > end) return { problem: `the line range ${start}-${end} is not valid.` }
+  if (end > lines.length) return { problem: `the file has ${lines.length} lines.` }
   if (quote === undefined) return undefined
 
   const parts = quote.split('…').map(normalize).filter(part => part !== '')
@@ -203,9 +210,12 @@ function problemInFile(receipt: Receipt, text: string): string | undefined {
   const whole = indexLines(lines)
   const found = parts[0] === undefined ? [] : linesContaining(whole, parts[0])
   const nearest = found.toSorted((a, b) => Math.abs(a - start) - Math.abs(b - start))[0]
-  if (nearest === undefined) return 'the quoted text is not in the file.'
+  if (nearest === undefined) return { problem: 'the quoted text is not in the file.' }
 
-  return `the quoted text is at line ${nearest}, not ${start === end ? start : `${start}-${end}`}.`
+  return {
+    problem: `the quoted text is at line ${nearest}, not ${start === end ? start : `${start}-${end}`}.`,
+    quoteLine: nearest,
+  }
 }
 
 function linesContaining(whole: { text: string; lineAt: (offset: number) => number }, part: string): number[] {

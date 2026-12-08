@@ -1,4 +1,8 @@
+import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, SessionMessage, ToolUseSummary } from 'claude-code'
+import type { Ledger } from '../types'
+import { drawBand, drawLedger, type Table } from './draw'
+import { buildLedger, failedEntries, type SentBack } from './ledger'
 import {
   checkReceipts,
   describeFailures,
@@ -17,6 +21,12 @@ const MAX_BLOCKS_IN_A_ROW = 3
 const MAX_SUFFIX_MATCHES = 5
 const HISTORY_PAGE = 4096
 const RELAYING_TOOLS = new Set(['Agent', 'Task'])
+const PLUGIN = 'receipts'
+const PANE = 'receipts-ledger'
+const PANE_TITLE = 'Receipts'
+
+const latestLedger = atom({ plugin: 'receipts', key: 'ledger' } as const, null, { shape: 'ledger-1' })
+const isLedgerOpen = atom({ plugin: 'receipts', key: 'isLedgerOpen' } as const, false)
 
 type Loop = {
   blocksInARow: number
@@ -27,6 +37,7 @@ type Loop = {
   isHistoryWhole: boolean
   relayedToolUses: Set<string>
   written: Map<string, Written>
+  sentBack: SentBack
 }
 
 type Written = {
@@ -37,17 +48,55 @@ type Written = {
 const loops = new Map<string, Loop>()
 
 export const register: Register = on => {
+  on('session.start', async ($, e, next) => {
+    await quietly(async () => {
+      await $.command.register({ name: PLUGIN, description: 'Open the ledger of what receipts checked in the last message' })
+      const isUp = (await $.ui.panes()).some(pane => pane.id === PANE)
+      await update($, isLedgerOpen, () => isUp)
+    })
+
+    return next(e)
+  })
+
+  on('command.run', { command: PLUGIN }, async $ => {
+    const isPlaced = await openLedger($)
+
+    return { text: isPlaced ? 'Receipts ledger opened.' : 'The receipts ledger will show once there is room for it.' }
+  })
+
+  on('ui.close', async ($, e, next) => {
+    const result = await next(e)
+    if (e.id === PANE) await quietly(() => update($, isLedgerOpen, () => false))
+
+    return result
+  })
+
+  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
+    const ledger = await read($, latestLedger)
+    if (ledger === null || e.props.hasSurvey) return next(e)
+
+    return drawBand(tableFor(e.surface, $.ui.resolve(e)), ledger, await read($, isLedgerOpen), () => toggleLedger($))
+  })
+
+  on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
+    return drawLedger(tableFor(e.surface, $.ui.resolve(e)), await read($, latestLedger), e.props.bodyColumns)
+  })
+
   on('classic.Stop', async ($, e, next) => {
-    const { reason, tally } = await verdict($, e.session_id, undefined, e.cwd, e.last_assistant_message)
+    const { reason, tally, ledger } = await verdict($, e.session_id, undefined, e.cwd, e.last_assistant_message)
     $.ui.status(describeTally(tally))
+    await show($, ledger)
     const result = await next(e)
     return reason === undefined ? result : { ...result, block: joinBlocks(result.block, reason) }
   }).catch(($, e, next) => next(e))
 
   on('classic.SubagentStop', async ($, e, next) => {
-    const { reason, tally } = await verdict($, e.agent_id, e.agent_id, e.cwd, e.last_assistant_message)
+    const { reason, tally, ledger } = await verdict($, e.agent_id, e.agent_id, e.cwd, e.last_assistant_message)
     if (reason === undefined) loops.delete(e.agent_id)
-    if (tally.outcome !== 'held-up') $.ui.status(describeTally(tally))
+    if (tally.outcome !== 'held-up') {
+      $.ui.status(describeTally(tally))
+      await show($, ledger)
+    }
     const result = await next(e)
     return reason === undefined ? result : { ...result, block: joinBlocks(result.block, reason) }
   }).catch(($, e, next) => next(e))
@@ -59,7 +108,7 @@ async function verdict(
   agentId: string | undefined,
   cwd: string,
   message: string | undefined,
-): Promise<{ reason: string | undefined; tally: Tally }> {
+): Promise<{ reason: string | undefined; tally: Tally; ledger: Ledger }> {
   const loop = loops.get(loopKey) ?? newLoop()
   loops.set(loopKey, loop)
 
@@ -71,6 +120,8 @@ async function verdict(
   const claims = canSeeHistory ? findRunClaims(text) : []
   const runFailures = checkRunClaims(claims, loop.runs, text)
   const failed = failures.length + runFailures.length
+  const checked = { receipts, failures, claims, runFailures, runs: loop.runs }
+  const standing = { isSubagent: agentId !== undefined, hasReadHistory: canSeeHistory, maxSendBacks: MAX_BLOCKS_IN_A_ROW }
   const counts = {
     citations: receipts.length,
     unquotedCitations: receipts.filter(receipt => receipt.quote === undefined).length,
@@ -82,24 +133,73 @@ async function verdict(
   }
 
   if (failed === 0) {
-    if (receipts.length + claims.length > 0) loop.blocksInARow = 0
-    return { reason: undefined, tally: { ...counts, outcome: 'held-up' } }
+    const ledger = buildLedger(checked, loop.sentBack, { ...standing, outcome: 'held-up', sendBacks: loop.blocksInARow })
+    if (receipts.length + claims.length > 0) endStreak(loop)
+
+    return { reason: undefined, tally: { ...counts, outcome: 'held-up' }, ledger }
   }
 
   loop.blocksInARow += 1
   if (loop.blocksInARow > MAX_BLOCKS_IN_A_ROW) {
-    loop.blocksInARow = 0
+    const ledger = buildLedger(checked, loop.sentBack, { ...standing, outcome: 'let-through', sendBacks: MAX_BLOCKS_IN_A_ROW })
+    endStreak(loop)
     loop.written.clear()
     $.ui.toast(`receipts: ${failed} claims still don't hold up after ${MAX_BLOCKS_IN_A_ROW} tries.`)
-    return { reason: undefined, tally: { ...counts, outcome: 'let-through' } }
+
+    return { reason: undefined, tally: { ...counts, outcome: 'let-through' }, ledger }
   }
+
+  const ledger = buildLedger(checked, loop.sentBack, { ...standing, outcome: 'sent-back', sendBacks: loop.blocksInARow })
+  for (const [key, entry] of failedEntries(checked)) loop.sentBack.set(key, entry)
 
   const reason = [
     ...(failures.length > 0 ? [describeFailures(failures, receipts.length)] : []),
     ...(runFailures.length > 0 ? [describeRunFailures(runFailures)] : []),
   ].join('\n\n')
 
-  return { reason, tally: { ...counts, outcome: 'sent-back' } }
+  return { reason, tally: { ...counts, outcome: 'sent-back' }, ledger }
+}
+
+function endStreak(loop: Loop): void {
+  loop.blocksInARow = 0
+  loop.sentBack.clear()
+}
+
+function tableFor(surface: string, table: Table): Table {
+  const { Box, Text, Button } = table
+
+  return surface === 'terminal' ? { Box, Text, Button } : table
+}
+
+async function show($: EngineInterface, ledger: Ledger): Promise<void> {
+  await quietly(() => update($, latestLedger, () => ledger))
+}
+
+async function openLedger($: EngineInterface): Promise<boolean> {
+  const opened = await $.ui.open({ id: PANE, title: PANE_TITLE })
+  await quietly(() => update($, isLedgerOpen, () => true))
+
+  return opened.isPlaced
+}
+
+async function toggleLedger($: EngineInterface): Promise<void> {
+  const isUp = (await $.ui.panes()).some(pane => pane.id === PANE)
+
+  if (!isUp) {
+    await openLedger($)
+    return
+  }
+
+  await $.ui.close({ id: PANE })
+  await quietly(() => update($, isLedgerOpen, () => false))
+}
+
+async function quietly(work: () => Promise<unknown>): Promise<void> {
+  try {
+    await work()
+  } catch {
+    return
+  }
 }
 
 function newLoop(): Loop {
@@ -112,6 +212,7 @@ function newLoop(): Loop {
     isHistoryWhole: true,
     relayedToolUses: new Set(),
     written: new Map(),
+    sentBack: new Map(),
   }
 }
 
