@@ -43,18 +43,30 @@ export const ORDER_SERVICE = [
   '',
 ].join('\n')
 
+export const JOBS = '/repo/app/src/jobs.ts'
+export const NIGHTLY_JOB = [
+  "import { OrderService } from './order.service'",
+  '',
+  'export function nightly(orders) {',
+  '  const service = new OrderService()',
+  '  return orders.map(order => service.enforce(order))',
+  '}',
+  '',
+].join('\n')
+
 export type Fakes = {
   history?: SessionMessage[] | 'unreadable'
   files?: Record<string, string>
   statuses?: (string | undefined)[]
   isRepository?: boolean
+  commands?: string[]
 }
 
 const REPOSITORY = '/repo/'
 
 export function fakeDisk(
   on: On,
-  { history = [read(SCREENING), read(CACHE)], files = {}, statuses = [], isRepository = true }: Fakes = {},
+  { history = [read(SCREENING), read(CACHE)], files = {}, statuses = [], isRepository = true, commands = [] }: Fakes = {},
 ) {
   const disk = { ...FILES, ...files }
 
@@ -73,6 +85,7 @@ export function fakeDisk(
   })
   on('process.run', (_, e) => {
     const command = e.argv.join(' ')
+    commands.push(command)
     if (!isRepository) return { value: ran(128, '') }
     if (command === 'git rev-parse --show-toplevel') return { value: ran(0, '/repo\n') }
     if (command === 'git ls-files') return { value: ran(0, `${TRACKED.join('\n')}\n`) }

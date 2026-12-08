@@ -2,7 +2,8 @@ import type { Entry, Ledger, Outcome } from '../types'
 import { placesOf, type NamedCode, type NameFailure } from './names'
 import { isUnopened, provesQuote, type Failure, type Receipt } from './receipts'
 import { commandFor, type RunClaim, type RunFailure, type RunLog } from './runs'
-import { commandClaims, listed, namesFromCode, references, UNREAD_NOTE } from './tally'
+import { commandClaims, listed, namesFromCode, references, UNREAD_NOTE, useClaims } from './tally'
+import type { CheckedUse, UseFailure } from './uses'
 
 export type Checked = {
   receipts: readonly Receipt[]
@@ -12,12 +13,15 @@ export type Checked = {
   runs: RunLog
   named: readonly NamedCode[]
   nameFailures: readonly NameFailure[]
+  uses: readonly CheckedUse[]
+  useFailures: readonly UseFailure[]
 }
 
 type Passing = {
   receipts: readonly Receipt[]
   claims: readonly RunClaim[]
   names: readonly NamedCode[]
+  uses: readonly CheckedUse[]
   runs: RunLog
 }
 
@@ -27,12 +31,14 @@ export type SentBack = Map<string, Entry>
 
 const RUN_KEY = 'run:'
 const NAME_KEY = 'name:'
+const USE_KEY = 'use:'
 
-export function failedEntries({ failures, runFailures, nameFailures }: Checked): SentBack {
+export function failedEntries({ failures, runFailures, nameFailures, useFailures }: Checked): SentBack {
   return new Map([
     ...failures.map(failure => [receiptKey(failure.receipt), failedCitation(failure)] as const),
     ...runFailures.map(failure => [`${RUN_KEY}${failure.claim.kind}`, failedRunClaim(failure)] as const),
     ...nameFailures.map(failure => [`${NAME_KEY}${failure.named.name}`, failedName(failure)] as const),
+    ...useFailures.map(failure => [`${USE_KEY}${failure.claim.name}`, failedUse(failure)] as const),
   ])
 }
 
@@ -46,26 +52,30 @@ export function buildLedger(checked: Checked, sentBack: ReadonlyMap<string, Entr
   const untouched = passing.filter(receipt => !fixedKeys.has(receiptKey(receipt)))
   const failedNames = new Set(checked.nameFailures.map(failure => failure.named.name))
   const passingNames = checked.named.filter(named => !failedNames.has(named.name))
-  const now = { receipts: passing, claims: passingClaims, names: passingNames, runs: checked.runs }
+  const failedUses = new Set(checked.useFailures.map(failure => failure.claim.name))
+  const passingUses = checked.uses.filter(use => !failedUses.has(use.name))
+  const now = { receipts: passing, claims: passingClaims, names: passingNames, uses: passingUses, runs: checked.runs }
 
   return {
     ...standing,
     citations: checked.receipts.length,
     runClaims: checked.claims.length,
     names: checked.named.length,
-    wrong: [...checked.failures.map(failedCitation), ...checked.nameFailures.map(failedName), ...checked.runFailures.map(failedRunClaim)],
+    useClaims: checked.uses.length,
+    wrong: [...checked.failures.map(failedCitation), ...checked.nameFailures.map(failedName), ...checked.useFailures.map(failedUse), ...checked.runFailures.map(failedRunClaim)],
     fixed: [...fixedKeys].map(key => fixedEntry(key, sentBack.get(key), now)).filter(isPresent),
     unquoted: untouched.filter(receipt => !provesQuote(receipt)).map(heldCitation),
     held: [
       ...untouched.filter(provesQuote).map(heldCitation),
       ...passingNames.filter(named => !fixedKeys.has(`${NAME_KEY}${named.name}`)).map(heldName),
+      ...passingUses.filter(use => !fixedKeys.has(`${USE_KEY}${use.name}`)).map(heldUse),
       ...passingClaims.filter(claim => !fixedKeys.has(`${RUN_KEY}${claim.kind}`)).map(claim => heldRunClaim(claim, checked.runs)),
     ],
   }
 }
 
 export function checkedCount(ledger: Ledger): number {
-  return ledger.citations + ledger.runClaims + ledger.names
+  return ledger.citations + ledger.runClaims + ledger.names + ledger.useClaims
 }
 
 export function headline(ledger: Ledger): string {
@@ -92,6 +102,7 @@ export function counts(ledger: Ledger): string {
     listed([
       ...(ledger.citations > 0 ? [references(ledger.citations)] : []),
       ...(ledger.names > 0 ? [namesFromCode(ledger.names)] : []),
+      ...(ledger.useClaims > 0 ? [useClaims(ledger.useClaims)] : []),
       ...(ledger.runClaims > 0 ? [commandClaims(ledger.runClaims)] : []),
     ]),
     ...(ledger.unquoted.length > 0 ? [`${ledger.unquoted.length} by line numbers only`] : []),
@@ -117,13 +128,13 @@ export function detail(ledger: Ledger): string {
   if (ledger.outcome === 'let-through') {
     return `Still wrong after ${who} was asked ${ledger.maxSendBacks} times, so the message was shown as it is.`
   }
-  if (checkedCount(ledger) === 0) return 'The last message pointed at no file lines, named no code from this project and made no claims about a command\'s result.'
+  if (checkedCount(ledger) === 0) return 'The last message pointed at no file lines, named no code from this project and made no claims about where code is used or about a command\'s result.'
   if (ledger.fixed.length > 0) return `Everything in the message is correct now. ${ledger.fixed.length} fixed after being asked.`
 
-  return 'Every file reference, name from the code and claim about a command in the message was checked and is correct.'
+  return 'Every file reference, name from the code and claim in the message was checked and is correct.'
 }
 
-export const SKIPPED = 'Could not read the conversation, so only the file references themselves were checked: not whether the lines were opened, not names from the code, and not claims about commands.'
+export const SKIPPED = 'Could not read the conversation, so only the file references themselves were checked: not whether the lines were opened, not names from the code, and not claims about where code is used or about commands.'
 
 function failedCitation(failure: Failure): Entry {
   const { receipt, quoteLine, quoteEndLine = quoteLine } = failure
@@ -168,6 +179,12 @@ function fixedEntry(key: string, before: Entry | undefined, passing: Passing): E
     if (claim === undefined) return { mark: 'fixed', kind: 'command', claim: before.claim, problem: 'No longer claimed.' }
 
     return { ...heldRunClaim(claim, passing.runs), mark: 'fixed', problem: `Now matches the latest ${claim.kind} run.` }
+  }
+  if (key.startsWith(USE_KEY)) {
+    const use = passing.uses.find(candidate => `${USE_KEY}${candidate.name}` === key)
+    if (use === undefined) return { mark: 'fixed', kind: 'use', claim: before.claim, problem: 'No longer claimed.' }
+
+    return { ...heldUse(use), mark: 'fixed', problem: 'Looked at after being asked.' }
   }
   if (key.startsWith(NAME_KEY)) {
     const named = passing.names.find(candidate => `${NAME_KEY}${candidate.name}` === key)
@@ -216,6 +233,24 @@ function failedName({ named }: NameFailure): Entry {
     problem: `Defined at ${placesOf(named.definedAt)}. ${unopened} in this conversation.`,
     ...(named.writtenIn === undefined ? {} : { writtenIn: named.writtenIn }),
   }
+}
+
+function failedUse({ claim, unseen }: UseFailure): Entry {
+  const unlooked = unseen.length === 1 ? 'That line was' : 'Those lines were'
+
+  return {
+    mark: 'unopened',
+    kind: 'use',
+    claim: claim.text,
+    problem: `${claim.name} also appears at ${placesOf(unseen)}. ${unlooked} not looked at in this conversation.`,
+    ...(claim.writtenIn === undefined ? {} : { writtenIn: claim.writtenIn }),
+  }
+}
+
+function heldUse(use: CheckedUse): Entry {
+  const seen = use.places === 1 ? 'its 1 place seen' : `all ${use.places} places seen`
+
+  return { mark: 'holds', kind: 'use', claim: use.text, code: `${use.name}: ${use.places === 0 ? 'appears nowhere else in the code' : seen}` }
 }
 
 function heldName(named: NamedCode): Entry {

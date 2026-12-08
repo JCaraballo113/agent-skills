@@ -8,6 +8,8 @@ export type Tally = {
   failedClaims: number
   names: number
   failedNames: number
+  uses: number
+  failedUses: number
   outcome: Outcome
   hasReadHistory: boolean
   isSubagent: boolean
@@ -27,10 +29,11 @@ function summary(tally: Tally): string {
   const checked = listed([
     ...(tally.citations > 0 ? [references(tally.citations)] : []),
     ...(tally.names > 0 ? [namesFromCode(tally.names)] : []),
+    ...(tally.uses > 0 ? [useClaims(tally.uses)] : []),
     ...(tally.claims > 0 ? [commandClaims(tally.claims)] : []),
   ])
   const who = tally.isSubagent ? 'the subagent' : 'Claude'
-  const failed = tally.failedCitations + tally.failedClaims + tally.failedNames
+  const failed = tally.failedCitations + tally.failedClaims + tally.failedNames + tally.failedUses
 
   if (checked === '') return 'nothing to check'
   if (tally.outcome === 'held-up') return `checked ${checked}, all correct`
@@ -43,6 +46,10 @@ export const UNREAD_NOTE = 'could not read the conversation, so only the file re
 
 export function listed(parts: readonly string[]): string {
   return parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`
+}
+
+export function useClaims(count: number): string {
+  return count === 1 ? '1 claim about where code is used' : `${count} claims about where code is used`
 }
 
 export function namesFromCode(count: number): string {

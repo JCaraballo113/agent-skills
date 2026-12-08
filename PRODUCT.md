@@ -19,6 +19,7 @@ This repo holds agent skills and Claude Code mods. The only part with a user int
 - every `path:line` citation, in the message and in the documents the agent wrote: the file exists, the lines exist, quoted code is within two lines of the cited range;
 - the agent itself saw the cited lines (read, searched, saw in a diff, or wrote them); a subagent's report is not a read;
 - every function, class, type or constant the message names that the project defines: the agent saw the lines where it is defined;
+- every claim about where a name is used ("nothing else calls it", "it is unused", "all callers…"): the agent saw every line of code where the name appears;
 - a claim that tests, the type-check, lint or the build passed matches the latest such command the agent ran, with no code change after it.
 
 Success is that a false or unchecked claim never reaches John looking like a checked one, and that he can see at a glance what was checked.
@@ -37,14 +38,14 @@ The checks are mechanical and run outside the model's context, so they cannot be
 ## Capabilities and Constraints
 
 - Terms: **citation** (a `path:line`, with or without quoted code), **run claim** (tests, type-check, lint or build passed), **sent back**, **let through** (after three send-backs in a row), **unquoted** (a citation with no quoted code), **unopened** (cited lines the agent never saw).
-- Those terms are for this document and the code. On screen and in messages to the agent, use plain words a newcomer understands: **file reference** (citation), **claim about a command** (run claim), **asked to fix** (sent back), **shown anyway** (let through), **line numbers only** (unquoted), **lines not opened** (unopened), **name from the code** (a named function, class, type or constant), **correct** and **wrong**, **details** (the ledger).
-- Per message the mod knows: each citation and its problem if any, each name from the code and where it is defined, each run claim and its problem if any, the matching command and its outcome, whether it could read the agent's history, and whether the report came from a subagent.
+- Those terms are for this document and the code. On screen and in messages to the agent, use plain words a newcomer understands: **file reference** (citation), **claim about a command** (run claim), **asked to fix** (sent back), **shown anyway** (let through), **line numbers only** (unquoted), **lines not opened** (unopened), **name from the code** (a named function, class, type or constant), **claim about where code is used** ("nothing else calls it"), **correct** and **wrong**, **details** (the ledger).
+- Per message the mod knows: each citation and its problem if any, each name from the code and where it is defined, each claim about where a name is used and the lines not looked at, each run claim and its problem if any, the matching command and its outcome, whether it could read the agent's history, and whether the report came from a subagent.
 - It cannot judge reasoning: a correct quote with a wrong conclusion passes.
 - The UI wanted: a strip above the prompt for a quick read, and a side-pane ledger listing every citation and claim with its verdict.
 
 ## Evidence on Hand
 
-- Source: `mods/receipts/hooks/` (`receipts.ts`, `seen.ts`, `runs.ts`, `tally.ts`, `ledger.ts`, `marks.ts`, `draw.tsx`, `register.ts`), 70 tests in `mods/receipts/tests/`.
+- Source: `mods/receipts/hooks/` (`receipts.ts`, `seen.ts`, `names.ts`, `uses.ts`, `runs.ts`, `tally.ts`, `ledger.ts`, `marks.ts`, `draw.tsx`, `register.ts`), 190 tests in `mods/receipts/tests/`, and generated tests in `oracles/`.
 - The format and the checks are described in `skills/receipts/SKILL.md`.
 - Brand and UI design: `mods/receipts/design/receipts.pen`, logo files in `mods/receipts/design/brand/`, tokens and rules in `DESIGN.md`.
 
