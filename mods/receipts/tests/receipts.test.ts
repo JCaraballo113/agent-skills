@@ -27,10 +27,16 @@ const REVIEW = '/repo/app/review.md'
 type Fakes = {
   history?: SessionMessage[] | 'unreadable'
   files?: Record<string, string>
+  statuses?: (string | undefined)[]
 }
 
-function fakeDisk(on: On, { history = [read(SCREENING), read(CACHE)], files = {} }: Fakes = {}) {
+function fakeDisk(on: On, { history = [read(SCREENING), read(CACHE)], files = {}, statuses = [] }: Fakes = {}) {
   const disk = { ...FILES, ...files }
+
+  on('ui.status', (_, e) => {
+    statuses.push(e.text)
+    return { value: undefined }
+  })
 
   on('fs.read', (_, e) => {
     const text = disk[e.path]
@@ -547,5 +553,72 @@ describe('checking a claim that a command passed', () => {
 
     expect(result.block).toContain('no file at this path')
     expect(result.block).toContain('you have not run a test command')
+  })
+})
+
+describe('the tally under the prompt', () => {
+  const PASSING = ' 28 pass\n 0 fail'
+
+  test('says what was checked when everything holds up', async ($, on) => {
+    const statuses: (string | undefined)[] = []
+    fakeDisk(on, { statuses, history: [read(SCREENING), ranCommand('pnpm test', PASSING)] })
+
+    await $.classic.Stop(stop("The metric is at `src/screening.ts:4` `record('unsupported_chain')`, see [it](src/screening.ts:3-6). All tests pass."))
+
+    expect(statuses).toEqual(['receipts: checked 2 citations and 1 run claim, all hold up · 1 citation had no quoted code'])
+  })
+
+  test('says how many were sent back', async ($, on) => {
+    const statuses: (string | undefined)[] = []
+    fakeDisk(on, { statuses })
+
+    await $.classic.Stop(stop('See `src/ghost.ts:3` and `src/screening.ts:1`. All tests pass.'))
+
+    expect(statuses).toEqual(['receipts: checked 2 citations and 1 run claim, sent back 2 · 2 citations had no quoted code'])
+  })
+
+  test('says when there was nothing to check', async ($, on) => {
+    const statuses: (string | undefined)[] = []
+    fakeDisk(on, { statuses })
+
+    await $.classic.Stop(stop('Done.'))
+
+    expect(statuses).toEqual(['receipts: nothing to check'])
+  })
+
+  test('says when a message was let through still wrong', async ($, on) => {
+    const statuses: (string | undefined)[] = []
+    fakeDisk(on, { statuses })
+
+    for (let attempt = 0; attempt < 4; attempt++) await $.classic.Stop({ ...stop('See `src/ghost.ts:3`.'), session_id: 'retry' })
+
+    expect(statuses.at(-1)).toBe('receipts: checked 1 citation, let through with 1 still wrong · 1 citation had no quoted code')
+  })
+
+  test('says when history could not be read', async ($, on) => {
+    const statuses: (string | undefined)[] = []
+    fakeDisk(on, { statuses, history: 'unreadable' })
+
+    await $.classic.Stop(stop('The TTL is `core/src/cache.ts:1` `TTL_MS = 30_000`.'))
+
+    expect(statuses).toEqual([
+      'receipts: checked 1 citation, all hold up · history unreadable, so only the citations themselves were checked',
+    ])
+  })
+
+  test('a subagent report shows only when it is sent back', async ($, on) => {
+    const statuses: (string | undefined)[] = []
+    fakeDisk(on, { statuses })
+    const report = (message: string) => ({
+      ...stop(message),
+      agent_id: 'a3',
+      agent_type: 'general-purpose',
+      agent_transcript_path: '/tmp/a3.jsonl',
+    })
+
+    await $.classic.SubagentStop(report('The TTL is `core/src/cache.ts:1` `TTL_MS = 30_000`.'))
+    await $.classic.SubagentStop(report('See `src/ghost.ts:3`.'))
+
+    expect(statuses).toEqual(['receipts (subagent report): checked 1 citation, sent back 1 · 1 citation had no quoted code'])
   })
 })

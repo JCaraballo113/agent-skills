@@ -11,6 +11,7 @@ import {
 } from './receipts'
 import { checkRunClaims, describeRunFailures, emptyRunLog, findRunClaims, noteRun, type RunLog } from './runs'
 import { emptySeen, noteText, type Seen } from './seen'
+import { describeTally, type Tally } from './tally'
 
 const MAX_BLOCKS_IN_A_ROW = 3
 const MAX_SUFFIX_MATCHES = 5
@@ -37,14 +38,16 @@ const loops = new Map<string, Loop>()
 
 export const register: Register = on => {
   on('classic.Stop', async ($, e, next) => {
-    const reason = await verdict($, e.session_id, undefined, e.cwd, e.last_assistant_message)
+    const { reason, tally } = await verdict($, e.session_id, undefined, e.cwd, e.last_assistant_message)
+    $.ui.status(describeTally(tally))
     const result = await next(e)
     return reason === undefined ? result : { ...result, block: joinBlocks(result.block, reason) }
   }).catch(($, e, next) => next(e))
 
   on('classic.SubagentStop', async ($, e, next) => {
-    const reason = await verdict($, e.agent_id, e.agent_id, e.cwd, e.last_assistant_message)
+    const { reason, tally } = await verdict($, e.agent_id, e.agent_id, e.cwd, e.last_assistant_message)
     if (reason === undefined) loops.delete(e.agent_id)
+    if (tally.outcome !== 'held-up') $.ui.status(describeTally(tally))
     const result = await next(e)
     return reason === undefined ? result : { ...result, block: joinBlocks(result.block, reason) }
   }).catch(($, e, next) => next(e))
@@ -56,7 +59,7 @@ async function verdict(
   agentId: string | undefined,
   cwd: string,
   message: string | undefined,
-): Promise<string | undefined> {
+): Promise<{ reason: string | undefined; tally: Tally }> {
   const loop = loops.get(loopKey) ?? newLoop()
   loops.set(loopKey, loop)
 
@@ -68,10 +71,19 @@ async function verdict(
   const claims = canSeeHistory ? findRunClaims(text) : []
   const runFailures = checkRunClaims(claims, loop.runs, text)
   const failed = failures.length + runFailures.length
+  const counts = {
+    citations: receipts.length,
+    unquotedCitations: receipts.filter(receipt => receipt.quote === undefined).length,
+    failedCitations: failures.length,
+    claims: claims.length,
+    failedClaims: runFailures.length,
+    hasReadHistory: canSeeHistory,
+    isSubagent: agentId !== undefined,
+  }
 
   if (failed === 0) {
     if (receipts.length + claims.length > 0) loop.blocksInARow = 0
-    return undefined
+    return { reason: undefined, tally: { ...counts, outcome: 'held-up' } }
   }
 
   loop.blocksInARow += 1
@@ -79,13 +91,15 @@ async function verdict(
     loop.blocksInARow = 0
     loop.written.clear()
     $.ui.toast(`receipts: ${failed} claims still don't hold up after ${MAX_BLOCKS_IN_A_ROW} tries.`)
-    return undefined
+    return { reason: undefined, tally: { ...counts, outcome: 'let-through' } }
   }
 
-  return [
+  const reason = [
     ...(failures.length > 0 ? [describeFailures(failures, receipts.length)] : []),
     ...(runFailures.length > 0 ? [describeRunFailures(runFailures)] : []),
   ].join('\n\n')
+
+  return { reason, tally: { ...counts, outcome: 'sent-back' } }
 }
 
 function newLoop(): Loop {
