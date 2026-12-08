@@ -10,6 +10,11 @@
       "name": "agent-skills",
       "source": "./",
       "description": "Agent skills for project setup, UX, design tooling and agent teams."
+    },
+    {
+      "name": "receipts",
+      "source": "./mods/receipts",
+      "description": "Checks every file:line citation in Claude's and its subagents' final messages against the files on disk, and sends the message back when one does not match."
     }
   ]
 }

@@ -69,12 +69,27 @@ Skills live under [`skills/`](./skills) and are shared by the Claude Code and Co
 | [improve-user-experience](./skills/improve-user-experience/SKILL.md) | Find "bridging opportunities" — gulfs the user has to cross themselves — using Don Norman's gulf vocabulary (execution / evaluation, signifier, feedback). Walks the flows, presents candidates as a temp-dir HTML report, then grills the chosen one and designs the bridge in Pencil, held to `impeccable`'s bar. Anchored to `EXPERIENCE.md` (human-owned) + `CONTEXT.md`. Requires the Pencil MCP and the `impeccable` skill (declared in its `skill.deps.json`). Use when the user wants to improve UX, reduce friction, or fix where users get stuck. |
 | [lint-guardrails](./skills/lint-guardrails/SKILL.md) | AI-guardrail linting philosophy — size/complexity caps that force extraction (cyclomatic and cognitive complexity, block depth, no loop inside a loop), no comments, everything an error, config protected by a deny hook — with per-ecosystem implementations (ESLint for JS/TS in `ESLINT.md`) and a remediation workflow for existing repos. Standalone-safe. |
 | [motion-brief](./skills/motion-brief/SKILL.md) | Direct a short product film in Remotion from a frame-numbered `BRIEF.md`: measure a reference video's motion by pixel difference (`scripts/reference.mjs`, events, settles, boxes and cuts named by source frame), write the brief from `BRIEF-TEMPLATE.md` and check its frame plan and reading holds (`scripts/brief-check.mjs`), build in stages reviewed as stills, fix by frame, and land each sound's hit on its event (`scripts/audio-hit.mjs`). Craft rules in `CRAFT.md`; Remotion API detail defers to Remotion's own skills. |
+| [receipts](./skills/receipts/SKILL.md) | Cite code as receipts (`path:line` plus the exact code) so the `receipts` mod can check every citation against the files on disk. |
 | [setup-animation-tooling](./skills/setup-animation-tooling/SKILL.md) | Animation and illustration tooling: installs the third-party [`anidoodle`](https://github.com/alexgreensh/anidoodle) skill (code-drawn stills, loops, stickers, animated logos and scored films, identical every render) plus Node, ffmpeg and Chromium, idempotently on macOS, Windows and WSL, then scaffolds a project's `art/` workspace. Deps in its `skill.deps.json`. Standalone, or composed by `setup-tooling`. |
 | [setup-evm-stack](./skills/setup-evm-stack/SKILL.md) | The EVM layer module for on-chain web projects: wagmi + viem on TanStack Query, a wallet layer per project, vendored ABIs + address provenance under `src/lib/web3/`, the anvil fork trial (`FORK-TRIAL.md` — fork / seed ladder / dev / smoke / unstick + a runbook section) and the fixture-transport DOM test tier (`FIXTURE-TRANSPORT.md` — per-chain fixtures, every wire request recorded, an unfixtured one failing the render). Deps in its `skill.deps.json`. Usually composed by `setup-tooling`. |
 | [setup-expo-stack](./skills/setup-expo-stack/SKILL.md) | The Expo/React Native mobile stack module: Expo + Expo Router, NativeWind v5 + Tailwind v4, TanStack Query, Zod, react-native-reanimated, jest-expo, EAS for build/update/CI, all on pnpm with the 1-day package-age guard. Backend decided per project. Defers depth to the `expo:*` skills. Usually composed by `setup-tooling`. |
 | [setup-game-dev-tools](./skills/setup-game-dev-tools/SKILL.md) | Game-dev tooling for Claude Code on macOS and native Windows: Blender + the official Blender Lab MCP (`BLENDER.md` — Online Access, add-on from the Lab repo, cloned stdio server) and Unity via its CLI, a 6.0+ Editor, Unity's official Claude Code plugin and the per-project `com.unity.pipeline` bridge (`UNITY.md`), each detected before installing and verified end to end. Sources in `RESEARCH.md`; deps in its `skill.deps.json`. |
 | [setup-js-stack](./skills/setup-js-stack/SKILL.md) | The JS/TS web stack module: TanStack Start/Vite/Hono, Query, Form, Drizzle + Docker/Supabase Postgres, Zod, Tailwind, shadcn, Vitest, GitHub CI, all on pnpm with the 1-day package-age guard. Usually composed by `setup-tooling`. |
 | [setup-tooling](./skills/setup-tooling/SKILL.md) | Orchestrator: drives an intent interview (ecosystem, platform, project type, frontend, DB, existing code), then composes the stack module(s) — `setup-js-stack` (web) and/or `setup-expo-stack` (mobile) — + `lint-guardrails` + `setup-evm-stack` (on-chain web) + `design-tooling` + `setup-animation-tooling` (illustration/animation assets) + `agent-rules`. Use to bootstrap any project. |
+
+## Mods
+
+Mods are Claude Code plugins of function hooks. Each one installs on its own from this marketplace.
+
+| Mod | What it does |
+|---|---|
+| [receipts](./mods/receipts) | When Claude or a subagent finishes a message, checks every `path:line` citation in it against the files on disk: the file exists, the lines exist, and quoted code is really there. A message with a wrong citation goes back with the list to fix. Pairs with the [receipts](./skills/receipts/SKILL.md) skill. |
+
+```
+/plugin install receipts@jcaraballo
+```
+
+Run a mod's tests with `claude plugin test mods/<name>`.
 
 ## From cursor-team-kit
 
