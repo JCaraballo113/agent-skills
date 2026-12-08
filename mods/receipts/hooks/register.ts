@@ -8,13 +8,14 @@ import {
   describeFailures,
   DOCUMENT,
   findReceipts,
+  provesQuote,
   scanReceipts,
   uniqueReceipts,
   type ReadCandidates,
   type Receipt,
 } from './receipts'
 import { checkRunClaims, describeRunFailures, emptyRunLog, findRunClaims, noteRun, type RunLog } from './runs'
-import { emptySeen, noteText, type Seen } from './seen'
+import { emptySeen, noteText, wasOpened, type Seen } from './seen'
 import { describeTally, type Tally } from './tally'
 
 const MAX_BLOCKS_IN_A_ROW = 3
@@ -50,7 +51,7 @@ const loops = new Map<string, Loop>()
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await quietly(async () => {
-      await $.command.register({ name: PLUGIN, description: 'Open the ledger of what receipts checked in the last message' })
+      await $.command.register({ name: PLUGIN, description: 'Show what Receipts checked in the last message' })
       const isUp = (await $.ui.panes()).some(pane => pane.id === PANE)
       await update($, isLedgerOpen, () => isUp)
     })
@@ -61,7 +62,7 @@ export const register: Register = on => {
   on('command.run', { command: PLUGIN }, async $ => {
     const isPlaced = await openLedger($)
 
-    return { text: isPlaced ? 'Receipts ledger opened.' : 'The receipts ledger will show once there is room for it.' }
+    return { text: isPlaced ? 'Receipts details opened.' : 'The Receipts details will show once there is room for them.' }
   })
 
   on('ui.close', async ($, e, next) => {
@@ -115,8 +116,12 @@ async function verdict(
   const isCaughtUp = await catchUp($, loop, agentId)
   const text = message ?? ''
   const canSeeHistory = isCaughtUp && loop.isHistoryWhole
-  const receipts = [...findReceipts(text), ...(await writtenReceipts($, loop))]
-  const failures = await checkReceipts(receipts, candidateReader($, cwd), canSeeHistory ? loop.seen : undefined)
+  const found = [...findReceipts(text), ...(await writtenReceipts($, loop))]
+  const { citations: receipts, failures } = await checkReceipts(
+    found,
+    candidateReader($, cwd),
+    canSeeHistory ? (path, lines) => wasOpened(loop.seen, path, lines) : undefined,
+  )
   const claims = canSeeHistory ? findRunClaims(text) : []
   const runFailures = checkRunClaims(claims, loop.runs, text)
   const failed = failures.length + runFailures.length
@@ -124,7 +129,7 @@ async function verdict(
   const standing = { isSubagent: agentId !== undefined, hasReadHistory: canSeeHistory, maxSendBacks: MAX_BLOCKS_IN_A_ROW }
   const counts = {
     citations: receipts.length,
-    unquotedCitations: receipts.filter(receipt => receipt.quote === undefined).length,
+    unquotedCitations: receipts.filter(receipt => !provesQuote(receipt)).length,
     failedCitations: failures.length,
     claims: claims.length,
     failedClaims: runFailures.length,
@@ -144,7 +149,7 @@ async function verdict(
     const ledger = buildLedger(checked, loop.sentBack, { ...standing, outcome: 'let-through', sendBacks: MAX_BLOCKS_IN_A_ROW })
     endStreak(loop)
     loop.written.clear()
-    $.ui.toast(`receipts: ${failed} claims still don't hold up after ${MAX_BLOCKS_IN_A_ROW} tries.`)
+    $.ui.toast(`Receipts: ${failed} still wrong after asking ${MAX_BLOCKS_IN_A_ROW} times. The message is shown as it is.`)
 
     return { reason: undefined, tally: { ...counts, outcome: 'let-through' }, ledger }
   }

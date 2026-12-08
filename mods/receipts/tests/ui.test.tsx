@@ -54,18 +54,18 @@ function fakePanes(on: On): Set<string> {
   return open
 }
 
-describe('the band above the prompt', () => {
-  test('says a message was sent back, on every surface', async ($, on) => {
+describe('the strip above the text box', () => {
+  test('says Claude was asked to fix a message, on every surface', async ($, on) => {
     fakeDisk(on)
     await $.classic.Stop(stop(WRONG_LINE))
 
     for (const surface of SURFACES) {
       const ui = await $.ui.mount({ ...BAND, surface })
 
-      expect((await ui.find({ type: 'Text', text: /^Sent back$/ }))?.text).toBe('Sent back')
-      expect((await ui.find({ type: 'Text', text: /hold up/ }))?.text).toBe('1 of 1 does not hold up')
-      expect((await ui.find({ type: 'Text', text: /send-back/ }))?.text).toBe('send-back 1 of 3')
-      expect((await ui.find({ type: 'Button', key: 'ledger' }))?.props.label).toBe('Open ledger')
+      expect((await ui.find({ type: 'Text', text: /^Asked Claude/ }))?.text).toBe('Asked Claude to fix it')
+      expect((await ui.find({ type: 'Text', text: /wrong$/ }))?.text).toBe('1 of 1 wrong')
+      expect((await ui.find({ type: 'Text', text: /^asked/ }))?.text).toBe('asked 1 of 3 times')
+      expect((await ui.find({ type: 'Button', key: 'ledger' }))?.props.label).toBe('Show details')
       await ui.unmount()
     }
   })
@@ -75,7 +75,7 @@ describe('the band above the prompt', () => {
     await $.classic.Stop(stop(WRONG_LINE))
 
     const desktop = await $.ui.mount({ ...BAND, surface: 'desktop' })
-    expect((await desktop.findAll({ type: 'Svg' })).map(svg => svg.props.alt)).toEqual(['Sent back', 'send-back 1 of 3'])
+    expect((await desktop.findAll({ type: 'Svg' })).map(svg => svg.props.alt)).toEqual(['Asked to fix', 'asked 1 of 3 times'])
     await desktop.unmount()
 
     const terminal = await $.ui.mount({ ...BAND, surface: 'terminal' })
@@ -84,42 +84,42 @@ describe('the band above the prompt', () => {
     await terminal.unmount()
   })
 
-  test('counts what held up, and says what was unquoted', async ($, on) => {
+  test('counts what was correct, and says what was checked by line numbers only', async ($, on) => {
     fakeDisk(on)
     await $.classic.Stop(stop(`${RIGHT_LINE} See also \`src/screening.ts:3-6\`.`))
 
     const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
 
-    expect((await ui.find({ type: 'Text', text: /hold up/ }))?.text).toBe('All hold up')
-    expect((await ui.find({ type: 'Text', text: /citations/ }))?.text).toBe('2 citations · 1 unquoted')
-    expect(await ui.find({ type: 'Text', text: /send-back/ })).toBeUndefined()
+    expect((await ui.find({ type: 'Text', text: /^All correct$/ }))?.text).toBe('All correct')
+    expect((await ui.find({ type: 'Text', text: /file references/ }))?.text).toBe('2 file references · 1 by line numbers only')
+    expect(await ui.find({ type: 'Text', text: /^asked/ })).toBeUndefined()
     await ui.unmount()
   })
 
-  test('says how many send-backs it took once the message holds up', async ($, on) => {
+  test('says how many fixes it took once the message is correct', async ($, on) => {
     fakeDisk(on)
     await $.classic.Stop(stop(WRONG_LINE))
     await $.classic.Stop(stop(RIGHT_LINE))
 
     const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
 
-    expect((await ui.find({ type: 'Text', text: /Holds up/ }))?.text).toBe('Holds up after 1 send-back')
+    expect((await ui.find({ type: 'Text', text: /^Correct after/ }))?.text).toBe('Correct after 1 fix')
     await ui.unmount()
   })
 
-  test('says when a message was let through still wrong', async ($, on) => {
+  test('says when a message was shown while still wrong', async ($, on) => {
     fakeDisk(on)
     for (let attempt = 0; attempt < 4; attempt++) await $.classic.Stop(stop(WRONG_LINE))
 
     const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
 
-    expect((await ui.find({ type: 'Text', text: /^Let through$/ }))?.text).toBe('Let through')
+    expect((await ui.find({ type: 'Text', text: /^Still wrong, shown anyway$/ }))?.text).toBe('Still wrong, shown anyway')
     expect((await ui.find({ type: 'Text', text: /still wrong/ }))?.text).toBe('1 of 1 still wrong')
-    expect((await ui.find({ type: 'Text', text: /send-back/ }))?.text).toBe('send-back 3 of 3')
+    expect((await ui.find({ type: 'Text', text: /^asked/ }))?.text).toBe('asked 3 of 3 times')
     await ui.unmount()
   })
 
-  test('has no ledger button when there was nothing to check', async ($, on) => {
+  test('has no details button when there was nothing to check', async ($, on) => {
     fakeDisk(on)
     await $.classic.Stop(stop('Done.'))
 
@@ -143,7 +143,7 @@ describe('the band above the prompt', () => {
     await ui.unmount()
   })
 
-  test('its button opens the ledger, then closes it', async ($, on) => {
+  test('its button shows the details, then hides them', async ($, on) => {
     fakeDisk(on)
     const open = fakePanes(on)
     await $.classic.Stop(stop(WRONG_LINE))
@@ -152,17 +152,17 @@ describe('the band above the prompt', () => {
     await ui.press({ key: 'ledger' })
 
     expect([...open]).toEqual(['receipts-ledger'])
-    expect((await ui.find({ type: 'Button', key: 'ledger' }))?.props.label).toBe('Close ledger')
+    expect((await ui.find({ type: 'Button', key: 'ledger' }))?.props.label).toBe('Hide details')
 
     await ui.press({ key: 'ledger' })
 
     expect([...open]).toEqual([])
-    expect((await ui.find({ type: 'Button', key: 'ledger' }))?.props.label).toBe('Open ledger')
+    expect((await ui.find({ type: 'Button', key: 'ledger' }))?.props.label).toBe('Show details')
     await ui.unmount()
   })
 })
 
-describe('the ledger pane', () => {
+describe('the details panel', () => {
   test('strikes the wrong line and writes the right one beside it, on every surface', async ($, on) => {
     fakeDisk(on)
     await $.classic.Stop(stop(WRONG_LINE))
@@ -170,28 +170,28 @@ describe('the ledger pane', () => {
     for (const surface of SURFACES) {
       const ui = await $.ui.mount({ ...PANE, surface })
 
-      expect((await ui.find({ type: 'Text', text: /^Do not hold up$/ }))?.text).toBe('Do not hold up')
+      expect((await ui.find({ type: 'Text', text: /^Wrong$/ }))?.text).toBe('Wrong')
       expect((await ui.find({ type: 'Text', text: /^7$/ }))?.props.strikethrough).toBe(true)
       expect((await ui.find({ type: 'Text', text: /^2$/ }))?.props.weight).toBe('bold')
       expect((await ui.find({ type: 'Text', text: /quoted text/ }))?.text).toBe('The quoted text is at line 2, not 7.')
       expect((await ui.find({ type: 'Text', text: /Not checked/ }))?.text).toBe(
-        'Not checked: reasoning. A correct quote with a wrong conclusion passes.',
+        "Not checked: Claude's reasoning. A correct quote can still come with a wrong conclusion.",
       )
       await ui.unmount()
     }
   })
 
-  test('keeps a corrected citation, with its strike, after the message holds up', async ($, on) => {
+  test('keeps a fixed file reference, with its strike, after the message is correct', async ($, on) => {
     fakeDisk(on)
     await $.classic.Stop(stop(WRONG_LINE))
     await $.classic.Stop(stop(RIGHT_LINE))
 
     const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
 
-    expect((await ui.find({ type: 'Text', text: /^Fixed after a send-back$/ }))?.text).toBe('Fixed after a send-back')
+    expect((await ui.find({ type: 'Text', text: /^Fixed after being asked$/ }))?.text).toBe('Fixed after being asked')
     expect((await ui.find({ type: 'Text', text: /^7$/ }))?.props.strikethrough).toBe(true)
-    expect((await ui.find({ type: 'Text', text: /Corrected/ }))?.text).toBe('Corrected after a send-back.')
-    expect(await ui.find({ type: 'Text', text: /^Hold up$/ })).toBeUndefined()
+    expect((await ui.find({ type: 'Text', text: /^Fixed after being asked\.$/ }))?.text).toBe('Fixed after being asked.')
+    expect(await ui.find({ type: 'Text', text: /^Correct$/ })).toBeUndefined()
     await ui.unmount()
   })
 
@@ -203,8 +203,8 @@ describe('the ledger pane', () => {
 
     const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
 
-    expect(await ui.find({ type: 'Text', text: /^Fixed after a send-back$/ })).toBeUndefined()
-    expect((await ui.find({ type: 'Text', text: /^Hold up$/ }))?.text).toBe('Hold up')
+    expect(await ui.find({ type: 'Text', text: /^Fixed after being asked$/ })).toBeUndefined()
+    expect((await ui.find({ type: 'Text', text: /^Correct$/ }))?.text).toBe('Correct')
     await ui.unmount()
   })
 
@@ -228,7 +228,7 @@ describe('the ledger pane', () => {
 
     const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
 
-    expect((await ui.find({ type: 'Text', text: /^History unreadable/ }))?.props.color).toBe('warning')
+    expect((await ui.find({ type: 'Text', text: /^Could not read/ }))?.props.color).toBe('warning')
     await ui.unmount()
   })
 
@@ -239,7 +239,7 @@ describe('the ledger pane', () => {
     await ui.unmount()
   })
 
-  test('declines a ledger an earlier version stored', async ($, on) => {
+  test('declines details an earlier version stored', async ($, on) => {
     on('state.get', () => ({ value: { value: { shape: 'ledger-0', value: { outcome: 'sent-back' } }, version: 1 } }))
 
     const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
@@ -261,7 +261,7 @@ describe('the ledger pane', () => {
       presentation: { isFullscreen: false, columns: 120 },
     })
 
-    expect(result.text).toBe('Receipts ledger opened.')
+    expect(result.text).toBe('Receipts details opened.')
     expect([...open]).toEqual(['receipts-ledger'])
   })
 })

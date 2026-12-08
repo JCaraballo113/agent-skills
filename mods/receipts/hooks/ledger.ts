@@ -1,6 +1,7 @@
 import type { Entry, Ledger, Outcome } from '../types'
-import { isUnopened, type Failure, type Receipt } from './receipts'
+import { isUnopened, provesQuote, type Failure, type Receipt } from './receipts'
 import { commandFor, type RunClaim, type RunFailure, type RunLog } from './runs'
+import { commandClaims, references, UNREAD_NOTE } from './tally'
 
 export type Checked = {
   receipts: readonly Receipt[]
@@ -38,9 +39,9 @@ export function buildLedger(checked: Checked, sentBack: ReadonlyMap<string, Entr
     runClaims: checked.claims.length,
     wrong: [...checked.failures.map(failedCitation), ...checked.runFailures.map(failedRunClaim)],
     fixed: [...fixedKeys].map(key => fixedEntry(key, sentBack.get(key), passing, passingClaims, checked.runs)).filter(isPresent),
-    unquoted: untouched.filter(receipt => receipt.quote === undefined).map(heldCitation),
+    unquoted: untouched.filter(receipt => !provesQuote(receipt)).map(heldCitation),
     held: [
-      ...untouched.filter(receipt => receipt.quote !== undefined).map(heldCitation),
+      ...untouched.filter(provesQuote).map(heldCitation),
       ...passingClaims.filter(claim => !fixedKeys.has(`${RUN_KEY}${claim.kind}`)).map(claim => heldRunClaim(claim, checked.runs)),
     ],
   }
@@ -52,14 +53,14 @@ export function checkedCount(ledger: Ledger): number {
 
 export function headline(ledger: Ledger): string {
   const checked = checkedCount(ledger)
-  const who = ledger.isSubagent ? 'Subagent report ' : ''
+  const fixes = ledger.sendBacks === 1 ? '1 fix' : `${ledger.sendBacks} fixes`
 
-  if (ledger.outcome === 'sent-back') return ledger.isSubagent ? 'Subagent report sent back' : 'Sent back'
-  if (ledger.outcome === 'let-through') return ledger.isSubagent ? 'Subagent report let through' : 'Let through'
+  if (ledger.outcome === 'sent-back') return ledger.isSubagent ? 'Asked the subagent to fix its report' : 'Asked Claude to fix it'
+  if (ledger.outcome === 'let-through') return ledger.isSubagent ? 'Subagent report still wrong, passed on anyway' : 'Still wrong, shown anyway'
   if (checked === 0) return 'Nothing to check'
-  if (ledger.sendBacks > 0) return `${who}${who === '' ? 'Holds' : 'holds'} up after ${counted(ledger.sendBacks, 'send-back')}`
+  if (ledger.sendBacks > 0) return ledger.isSubagent ? `Subagent report correct after ${fixes}` : `Correct after ${fixes}`
 
-  return checked === 1 ? 'Holds up' : 'All hold up'
+  return checked === 1 ? 'Correct' : 'All correct'
 }
 
 export function counts(ledger: Ledger): string {
@@ -67,21 +68,21 @@ export function counts(ledger: Ledger): string {
   const failed = ledger.wrong.length
 
   if (checked === 0) return ''
-  if (ledger.outcome === 'sent-back') return `${failed} of ${checked} ${failed === 1 ? 'does' : 'do'} not hold up`
+  if (ledger.outcome === 'sent-back') return `${failed} of ${checked} wrong`
   if (ledger.outcome === 'let-through') return `${failed} of ${checked} still wrong`
 
   return [
     [
-      ...(ledger.citations > 0 ? [counted(ledger.citations, 'citation')] : []),
-      ...(ledger.runClaims > 0 ? [counted(ledger.runClaims, 'run claim')] : []),
+      ...(ledger.citations > 0 ? [references(ledger.citations)] : []),
+      ...(ledger.runClaims > 0 ? [commandClaims(ledger.runClaims)] : []),
     ].join(' and '),
-    ...(ledger.unquoted.length > 0 ? [`${ledger.unquoted.length} unquoted`] : []),
-    ...(ledger.hasReadHistory ? [] : ['history unreadable, so only the citations themselves were checked']),
+    ...(ledger.unquoted.length > 0 ? [`${ledger.unquoted.length} by line numbers only`] : []),
+    ...(ledger.hasReadHistory ? [] : [UNREAD_NOTE]),
   ].join(' · ')
 }
 
 export function sendBackLabel(ledger: Ledger): string {
-  return `send-back ${ledger.sendBacks} of ${ledger.maxSendBacks}`
+  return `asked ${ledger.sendBacks} of ${ledger.maxSendBacks} times`
 }
 
 export function detail(ledger: Ledger): string {
@@ -89,30 +90,36 @@ export function detail(ledger: Ledger): string {
   const left = ledger.maxSendBacks - ledger.sendBacks
 
   if (ledger.outcome === 'sent-back') {
-    const next = left > 0 ? `${counted(left, 'more send-back')} before it is let through.` : 'If it still does not hold up, it is let through.'
+    const next =
+      left > 0
+        ? `It can be asked ${left === 1 ? 'once more' : `${left} more times`}. After that the message is shown as it is.`
+        : 'If it is still wrong, the message is shown as it is.'
     return `The message went back to ${who} to be fixed. ${next}`
   }
   if (ledger.outcome === 'let-through') {
-    return `Still wrong after ${counted(ledger.maxSendBacks, 'send-back')}, so the message was let through.`
+    return `Still wrong after ${who} was asked ${ledger.maxSendBacks} times, so the message was shown as it is.`
   }
-  if (checkedCount(ledger) === 0) return 'The last message had no citations and no claims about a command\'s result.'
-  if (ledger.fixed.length > 0) return `Everything in the message holds up now. ${ledger.fixed.length} fixed after a send-back.`
+  if (checkedCount(ledger) === 0) return 'The last message pointed at no file lines and made no claims about a command\'s result.'
+  if (ledger.fixed.length > 0) return `Everything in the message is correct now. ${ledger.fixed.length} fixed after being asked.`
 
-  return 'Every citation and run claim in the message was checked and holds up.'
+  return 'Every file reference and claim about a command in the message was checked and is correct.'
 }
 
-export const SKIPPED = 'History unreadable, so only the citations themselves were checked: not whether the lines were opened, and not claims about commands.'
+export const SKIPPED = 'Could not read the conversation, so only the file references themselves were checked: not whether the lines were opened, and not claims about commands.'
 
 function failedCitation(failure: Failure): Entry {
-  const { receipt, quoteLine } = failure
+  const { receipt, quoteLine, quoteEndLine = quoteLine } = failure
   const cited = linesOf(receipt)
   const base = citation(receipt)
 
-  if (quoteLine !== undefined) {
-    return { ...base, mark: 'wrong', lines: String(quoteLine), struckLines: cited, problem: `The quoted text is at line ${quoteLine}, not ${cited}.` }
+  if (quoteLine !== undefined && quoteEndLine !== undefined) {
+    const found = linesOf({ start: quoteLine, end: quoteEndLine })
+    const where = quoteLine === quoteEndLine ? `is at line ${found}` : `runs over lines ${found}`
+
+    return { ...base, mark: 'wrong', lines: found, struckLines: cited, problem: `The quoted text ${where}, not ${cited}.` }
   }
   if (isUnopened(failure)) {
-    return { ...base, mark: 'unopened', problem: 'Cited without opening these lines in this conversation.' }
+    return { ...base, mark: 'unopened', problem: 'These lines were not opened in this conversation.' }
   }
 
   return { ...base, mark: 'wrong', problem: sentence(failure.problem) }
@@ -154,14 +161,14 @@ function fixedEntry(
   const citedBefore = before.struckLines ?? before.lines
   const receipt = passing.find(candidate => receiptKey(candidate) === key)
   if (receipt === undefined) {
-    return { ...withoutLines(before), mark: 'fixed', problem: 'No longer cited.', ...(citedBefore === undefined ? {} : { struckLines: citedBefore }) }
+    return { ...withoutLines(before), mark: 'fixed', problem: 'No longer mentioned.', ...(citedBefore === undefined ? {} : { struckLines: citedBefore }) }
   }
 
   const now = linesOf(receipt)
   return {
     ...citation(receipt),
     mark: 'fixed',
-    problem: before.mark === 'unopened' ? 'Opened after a send-back.' : 'Corrected after a send-back.',
+    problem: before.mark === 'unopened' ? 'Opened after being asked.' : 'Fixed after being asked.',
     ...(citedBefore === undefined || citedBefore === now ? {} : { struckLines: citedBefore }),
   }
 }
@@ -172,7 +179,7 @@ function withoutLines(entry: Entry): Entry {
 }
 
 function heldCitation(receipt: Receipt): Entry {
-  return { ...citation(receipt), mark: receipt.quote === undefined ? 'unquoted' : 'holds' }
+  return { ...citation(receipt), mark: provesQuote(receipt) ? 'holds' : 'unquoted' }
 }
 
 function heldRunClaim(claim: RunClaim, runs: RunLog): Entry {
@@ -195,16 +202,12 @@ function receiptKey(receipt: Receipt): string {
   return [receipt.writtenIn ?? '', receipt.path, receipt.quote ?? `lines ${linesOf(receipt)}`].join('\n')
 }
 
-function linesOf({ start, end }: Receipt): string {
+function linesOf({ start, end }: Pick<Receipt, 'start' | 'end'>): string {
   return start === end ? String(start) : `${start}-${end}`
 }
 
 function sentence(text: string): string {
   return `${text.charAt(0).toUpperCase()}${text.slice(1)}`
-}
-
-function counted(count: number, noun: string): string {
-  return `${count} ${noun}${count === 1 ? '' : 's'}`
 }
 
 function isPresent<T>(value: T | undefined): value is T {

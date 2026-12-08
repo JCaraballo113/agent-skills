@@ -36,7 +36,7 @@ export function drawBand(t: Table, ledger: Ledger, isLedgerOpen: boolean, onTogg
       )}
       <Box flexGrow={1} />
       {ledger.sendBacks > 0 && sendBacks(t, ledger)}
-      {hasLedger && <Button key="ledger" label={isLedgerOpen ? 'Close ledger' : 'Open ledger'} onPress={onToggle} />}
+      {hasLedger && <Button key="ledger" label={isLedgerOpen ? 'Hide details' : 'Show details'} onPress={onToggle} />}
     </Box>
   )
 }
@@ -54,7 +54,7 @@ export function drawLedger(t: Table, ledger: Ledger | null, columns: number): Re
 
   const tone = toneOf(ledger)
   const claimCells = Math.max(MIN_CLAIM_CELLS, Math.min(MAX_CLAIM_CELLS, Math.floor(columns * CLAIM_SHARE)))
-  const wrongTitle = ledger.outcome === 'let-through' ? 'Still wrong' : 'Do not hold up'
+  const wrongTitle = ledger.outcome === 'let-through' ? 'Still wrong' : 'Wrong'
   const hidden = ledger.held.length - MAX_HELD_ROWS
 
   return (
@@ -71,28 +71,28 @@ export function drawLedger(t: Table, ledger: Ledger | null, columns: number): Re
         {!ledger.hasReadHistory && <Text color="warning">{SKIPPED}</Text>}
       </Box>
       {group(t, wrongTitle, ledger.wrong, entry => problemRow(t, entry, tone ?? 'error'))}
-      {group(t, 'Fixed after a send-back', ledger.fixed, entry => problemRow(t, entry, undefined))}
+      {group(t, 'Fixed after being asked', ledger.fixed, entry => problemRow(t, entry, undefined))}
       {group(
         t,
-        'Unquoted',
+        'Line numbers only',
         ledger.unquoted,
         entry => heldRow(t, entry, claimCells),
-        'No quoted code, so only the lines\' existence was checked.',
+        'No code was quoted, or the quote was too short to prove anything, so only the line numbers were checked.',
       )}
       {group(
         t,
-        'Hold up',
+        'Correct',
         ledger.held.slice(0, MAX_HELD_ROWS),
         entry => heldRow(t, entry, claimCells),
-        hidden > 0 ? `and ${hidden} more hold up.` : undefined,
+        hidden > 0 ? `and ${hidden} more are correct.` : undefined,
         ledger.held.length,
       )}
       <Box flexDirection="column">
         <Text size="caption" color="inactive">
-          Checked against: files on disk, the lines Claude opened in this conversation, and the commands it ran.
+          Checked against: the files on disk, the lines Claude opened in this conversation, and the commands it ran.
         </Text>
         <Text size="caption" color="inactive">
-          Not checked: reasoning. A correct quote with a wrong conclusion passes.
+          Not checked: Claude's reasoning. A correct quote can still come with a wrong conclusion.
         </Text>
       </Box>
     </Box>

@@ -55,13 +55,13 @@ export const GLYPHS: Record<Sign, string> = {
 }
 
 export const NAMES: Record<Sign, string> = {
-  holds: 'Holds up',
-  fixed: 'Fixed after a send-back',
-  wrong: 'Does not hold up',
-  unopened: 'Cited without opening',
-  unquoted: 'Unquoted',
-  'sent-back': 'Sent back',
-  'let-through': 'Let through',
+  holds: 'Correct',
+  fixed: 'Fixed after being asked',
+  wrong: 'Wrong',
+  unopened: 'Lines not opened',
+  unquoted: 'Line numbers only',
+  'sent-back': 'Asked to fix',
+  'let-through': 'Shown while still wrong',
 }
 
 export function markSvg(sign: Sign): string {

@@ -36,6 +36,7 @@ The checks are mechanical and run outside the model's context, so they cannot be
 ## Capabilities and Constraints
 
 - Terms: **citation** (a `path:line`, with or without quoted code), **run claim** (tests, type-check, lint or build passed), **sent back**, **let through** (after three send-backs in a row), **unquoted** (a citation with no quoted code), **unopened** (cited lines the agent never saw).
+- Those terms are for this document and the code. On screen and in messages to the agent, use plain words a newcomer understands: **file reference** (citation), **claim about a command** (run claim), **asked to fix** (sent back), **shown anyway** (let through), **line numbers only** (unquoted), **lines not opened** (unopened), **correct** and **wrong**, **details** (the ledger).
 - Per message the mod knows: each citation and its problem if any, each run claim and its problem if any, the matching command and its outcome, whether it could read the agent's history, and whether the report came from a subagent.
 - It cannot judge reasoning: a correct quote with a wrong conclusion passes.
 - The UI wanted: a strip above the prompt for a quick read, and a side-pane ledger listing every citation and claim with its verdict.
