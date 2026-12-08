@@ -6,6 +6,8 @@ export type Tally = {
   failedCitations: number
   claims: number
   failedClaims: number
+  names: number
+  failedNames: number
   outcome: Outcome
   hasReadHistory: boolean
   isSubagent: boolean
@@ -22,12 +24,13 @@ export function describeTally(tally: Tally): string {
 }
 
 function summary(tally: Tally): string {
-  const checked = [
+  const checked = listed([
     ...(tally.citations > 0 ? [references(tally.citations)] : []),
+    ...(tally.names > 0 ? [namesFromCode(tally.names)] : []),
     ...(tally.claims > 0 ? [commandClaims(tally.claims)] : []),
-  ].join(' and ')
+  ])
   const who = tally.isSubagent ? 'the subagent' : 'Claude'
-  const failed = tally.failedCitations + tally.failedClaims
+  const failed = tally.failedCitations + tally.failedClaims + tally.failedNames
 
   if (checked === '') return 'nothing to check'
   if (tally.outcome === 'held-up') return `checked ${checked}, all correct`
@@ -37,6 +40,14 @@ function summary(tally: Tally): string {
 }
 
 export const UNREAD_NOTE = 'could not read the conversation, so only the file references themselves were checked'
+
+export function listed(parts: readonly string[]): string {
+  return parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`
+}
+
+export function namesFromCode(count: number): string {
+  return count === 1 ? '1 name from the code' : `${count} names from the code`
+}
 
 export function references(count: number): string {
   return `${count} file ${count === 1 ? 'reference' : 'references'}`

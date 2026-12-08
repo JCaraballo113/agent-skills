@@ -44,9 +44,10 @@
  * ```
  */
 import fc from 'fast-check'
-import { differs, oracleProperty, pass, violation } from '@tanstack/oracles'
-import type { Observation, Verdict } from '@tanstack/oracles'
+import { differs, oracleProperty, pass } from '@tanstack/oracles'
+import type { Verdict } from '@tanstack/oracles'
 import { checkReceipts, findReceipts, provesQuote } from '../mods/receipts/hooks/receipts'
+import { crashed, GOAL_DECISION, observing, seen, SKILL, type Observe } from './shared'
 
 // ---------------------------------------------------------------------------
 // Histories: what the generator draws
@@ -561,24 +562,6 @@ function isUnopened(ref: PlannedRef): boolean {
 // ---------------------------------------------------------------------------
 
 type Run = { counted: Counted[]; judged: Judged[]; advice: Advice[]; opened: Opened[] }
-type Observe = (checkpoint: string, value: unknown) => void
-
-const CRASH = 'crash'
-
-/** Records what the plugin returned, or that it threw. */
-async function observing(observe: Observe, checkpoint: string, work: () => Promise<unknown>): Promise<void> {
-  try {
-    observe(checkpoint, await work())
-  } catch (error) {
-    observe(CRASH, String(error))
-  }
-}
-
-function crashed(observations: readonly Observation[], law: string): Verdict | undefined {
-  const thrown = observations.find(observation => observation.checkpoint === CRASH)
-
-  return thrown === undefined ? undefined : violation(CRASH, `the plugin threw: ${String(thrown.value)}`, law)
-}
 
 async function run(plan: Plan, knowsWhatWasOpened: boolean): Promise<Run> {
   const read = async (path: string): Promise<readonly string[]> => {
@@ -621,10 +604,6 @@ async function run(plan: Plan, knowsWhatWasOpened: boolean): Promise<Run> {
   }
 
   return { counted, judged, advice, opened }
-}
-
-function seen<T>(observations: readonly Observation[], checkpoint: string): T[] {
-  return (observations.find(observation => observation.checkpoint === checkpoint)?.value ?? []) as T[]
 }
 
 // ---------------------------------------------------------------------------
@@ -815,9 +794,6 @@ const histories = {
   ],
 }
 
-const SKILL = 'skills/receipts/SKILL.md'
-const GOAL_DECISION =
-  'Decision by John Caraballo (GitHub JCaraballo113), 2026-12-07: the plugin must make sure Claude cannot make confidently wrong statements about code, and that goal is to be a law'
 
 // ---------------------------------------------------------------------------
 // Law 1: the goal

@@ -184,7 +184,14 @@ function heldRow(t: Table, entry: Entry, claimCells: number): RenderElement {
 function claim(t: Table, entry: Entry, tone: Tone | undefined): RenderElement {
   const { Box, Text } = t
 
-  if (entry.isRunClaim) return <Text wrap="truncate-end">{entry.claim}</Text>
+  if (entry.kind === 'command') return <Text wrap="truncate-end">{entry.claim}</Text>
+  if (entry.kind === 'name') {
+    return (
+      <Text mono wrap="truncate-end">
+        {entry.claim}
+      </Text>
+    )
+  }
 
   return (
     <Box flexDirection="row">
