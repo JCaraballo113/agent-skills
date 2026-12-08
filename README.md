@@ -83,7 +83,7 @@ Mods are Claude Code plugins of function hooks. Each one installs on its own fro
 
 | Mod | What it does |
 |---|---|
-| [receipts](./mods/receipts) | When Claude or a subagent finishes a message, checks every `path:line` citation in it against the files on disk: the file exists, the lines exist, and quoted code is really there. A message with a wrong citation goes back with the list to fix. Pairs with the [receipts](./skills/receipts/SKILL.md) skill. |
+| [receipts](./mods/receipts) | When Claude or a subagent finishes a message, checks every `path:line` citation in it, and in the documents that agent wrote, against the files on disk: the file exists, the lines exist, quoted code is really there, and the agent itself opened the lines it cites. It also holds a claim that tests, the type-check, lint or the build passed to the commands that agent actually ran. A message with a citation or claim that does not hold up goes back with the list to fix. Pairs with the [receipts](./skills/receipts/SKILL.md) skill. |
 
 ```
 /plugin install receipts@jcaraballo

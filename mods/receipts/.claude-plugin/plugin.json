@@ -1,7 +1,7 @@
 {
   "name": "receipts",
-  "version": "0.1.0",
-  "description": "Checks every file:line citation in Claude's and its subagents' final messages against the files on disk, and sends the message back when one does not match.",
+  "version": "0.2.0",
+  "description": "Checks every file:line citation in Claude's and its subagents' final messages and written documents against the files on disk and against what that agent actually opened, checks claims that tests, type-check, lint or build passed against the commands it ran, and sends the message back when one does not hold up.",
   "author": {
     "name": "John Caraballo"
   },
