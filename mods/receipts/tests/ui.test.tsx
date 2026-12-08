@@ -3,9 +3,9 @@ import { describe, expect, test } from 'claude-code/testing'
 import { fakeDisk, ranCommand, stop } from './fakes'
 
 const SURFACES = ['terminal', 'desktop', 'vscode', 'mobile'] as const
-const QUOTE = 'const chain = CHAINS.get(wallet.chainId)'
-const WRONG_LINE = `The chain lookup is at \`src/screening.ts:7\` \`${QUOTE}\`.`
-const RIGHT_LINE = `The chain lookup is at \`src/screening.ts:2\` \`${QUOTE}\`.`
+const QUOTE = 'const depot = DEPOTS.get(parcel.depotId)'
+const WRONG_LINE = `The depot lookup is at \`src/warehouse.ts:7\` \`${QUOTE}\`.`
+const RIGHT_LINE = `The depot lookup is at \`src/warehouse.ts:2\` \`${QUOTE}\`.`
 const FAILING_RUN = '✖ timeout is five seconds (0.3ms)\nℹ pass 1\nℹ fail 1'
 
 const BAND = {
@@ -86,7 +86,7 @@ describe('the strip above the text box', () => {
 
   test('counts what was correct, and says what was checked by line numbers only', async ($, on) => {
     fakeDisk(on)
-    await $.classic.Stop(stop(`${RIGHT_LINE} See also \`src/screening.ts:3-6\`.`))
+    await $.classic.Stop(stop(`${RIGHT_LINE} See also \`src/warehouse.ts:3-6\`.`))
 
     const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
 

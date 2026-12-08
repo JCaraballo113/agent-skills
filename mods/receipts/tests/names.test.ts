@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'claude-code/testing'
 import { findNames, isDefinitionOf } from '../hooks/names'
-import { CACHE, ORDERS, ORDER_SERVICE, REVIEW, SCREENING, fakeDisk, ranCommand, read, stop, used } from './fakes'
+import { CACHE, ORDERS, ORDER_SERVICE, REVIEW, WAREHOUSE, fakeDisk, ranCommand, read, stop, used } from './fakes'
 
 const PROJECT = { [ORDERS]: ORDER_SERVICE }
-const OPENED_NOTHING = [read(SCREENING), read(CACHE)]
+const OPENED_NOTHING = [read(WAREHOUSE), read(CACHE)]
 const OPENED_ORDERS = [read(ORDERS, ORDER_SERVICE)]
 const CLAIM = 'The limit is checked in `enforce()` before anything is recorded.'
 
@@ -29,7 +29,7 @@ describe('finding names from the code', () => {
   })
 
   test('reads component tags and constants in backticks', () => {
-    expect(names('`<OrderCard />` reads `CHAINS` once.')).toEqual(['OrderCard', 'CHAINS'])
+    expect(names('`<OrderCard />` reads `DEPOTS` once.')).toEqual(['OrderCard', 'DEPOTS'])
   })
 
   test('leaves out branch and script names, file names, file references, hosts and plurals', () => {
@@ -37,7 +37,7 @@ describe('finding names from the code', () => {
   })
 
   test('leaves out short plain words, even as calls', () => {
-    expect(names('`CHAINS.get(wallet.id)` returns the chain, `id` is the key and `get()` reads it.')).toEqual(['CHAINS'])
+    expect(names('`DEPOTS.get(parcel.id)` returns the depot, `id` is the key and `get()` reads it.')).toEqual(['DEPOTS'])
   })
 
   test('leaves out code blocks', () => {
@@ -51,7 +51,7 @@ describe('finding names from the code', () => {
 
 describe('telling where a name is defined', () => {
   const DEFINITIONS: [name: string, line: string][] = [
-    ['screen', 'export function screen(wallet) {'],
+    ['locate', 'export function locate(parcel) {'],
     ['walk', 'export async function* walk(tree) {'],
     ['OrderService', 'export default class OrderService extends Base {'],
     ['OrderRules', 'export interface OrderRules {'],
@@ -67,8 +67,8 @@ describe('telling where a name is defined', () => {
     ['enforce', '  private async enforce('],
     ['enforce', '  enforce = async (order) => {'],
     ['enforce', '  enforce: async order => {'],
-    ['check_wallet', 'def check_wallet(wallet):'],
-    ['check_wallet', '    async def check_wallet(self, wallet):'],
+    ['check_parcel', 'def check_parcel(parcel):'],
+    ['check_parcel', '    async def check_parcel(self, parcel):'],
     ['OrderService', 'class OrderService(Base):'],
     ['Enforce', 'func (s *Service) Enforce(order Order) error {'],
     ['enforce', 'pub(crate) async fn enforce(order: Order) -> Result<()> {'],
@@ -82,7 +82,7 @@ describe('telling where a name is defined', () => {
     ['enforce', '  await enforce(order, {'],
     ['enforce', '  enforce(order).then(() => {'],
     ['enforce', '  if (enforce(order)) {'],
-    ['enforce', "import { enforce } from './quote'"],
+    ['enforce', "import { enforce } from './limits'"],
     ['enforce', 'export { enforce }'],
     ['enforce', '// function enforce is gone'],
     ['enforce', "  it('enforce', function () {"],
@@ -235,9 +235,9 @@ describe('checking that named code was opened where it is defined', () => {
   test('counts names beside file references in the line under the text box', async ($, on) => {
     const statuses: (string | undefined)[] = []
     const passed = ranCommand('node --test', 'ℹ pass 3\nℹ fail 0')
-    fakeDisk(on, { files: PROJECT, history: [read(SCREENING), ...OPENED_ORDERS, passed], statuses })
+    fakeDisk(on, { files: PROJECT, history: [read(WAREHOUSE), ...OPENED_ORDERS, passed], statuses })
 
-    await $.classic.Stop(stop('`src/screening.ts:1` `export function screen(wallet) {` runs before `OrderService.enforce()`. All tests pass.'))
+    await $.classic.Stop(stop('`src/warehouse.ts:1` `export function locate(parcel) {` runs before `OrderService.enforce()`. All tests pass.'))
 
     expect(statuses).toEqual(['receipts: checked 1 file reference, 2 names from the code and 1 claim about a command, all correct'])
   })
