@@ -105,7 +105,7 @@ const PASSING_LINE = /^\s*(?:\(pass\)|✓|✔|PASS\b|ok\b)/i
 const NONZERO_EXIT = /\bexit(?:ed with| code| status)?:? [1-9]\d*\b/i
 const HIDES_EXIT_STATUS = /(?<!\|)\|(?!\|)/
 const TEST_RESULT = /\b\d+ (?:tests? )?pass(?:ed|ing)?\b|\bpass(?:ed)?:? \d+|\bPASS\b|\bpassed\b|✓|✔|^\s*ok\b/im
-const NOT_A_CLAIM =
+export const NOT_A_CLAIM =
   /\b(?:if|once|when|whether|until|unless|ensure|ensures|make sure|should|would|will|must|needs? to|so that|expect(?:s|ed)?|want|reported|reports|says|said|claims?|claimed|according to|didn't|did not|haven't|have not|hasn't|has not|not yet|can't|cannot|without)\b/i
 const NOT_A_CLAIM_BEFORE = /\b(?:to|make|makes|making|get|gets|getting|let|lets)(?: the| all| all the| my| our| those)?\s*$/i
 const ADMITS_FAILURE = /\b[1-9]\d* fail|\bfail(?:s|ed|ing|ures)\b/i

@@ -2,7 +2,7 @@ export type Outcome = 'held-up' | 'sent-back' | 'let-through'
 
 export type Mark = 'holds' | 'wrong' | 'unopened' | 'unquoted' | 'fixed'
 
-export type EntryKind = 'reference' | 'command' | 'name'
+export type EntryKind = 'reference' | 'command' | 'name' | 'use'
 
 export type Entry = {
   mark: Mark
@@ -25,6 +25,7 @@ export type Ledger = {
   citations: number
   runClaims: number
   names: number
+  useClaims: number
   wrong: Entry[]
   fixed: Entry[]
   unquoted: Entry[]

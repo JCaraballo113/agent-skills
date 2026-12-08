@@ -29,6 +29,12 @@ export type FindHits = (names: readonly string[]) => Promise<readonly Hit[] | un
 
 export type ReadLines = (path: string) => Promise<readonly string[] | undefined>
 
+export type LocatedName = {
+  name: string
+  from: number
+  to: number
+}
+
 type Expression = {
   segments: string[]
   call: string | undefined
@@ -76,10 +82,26 @@ export function findNames(message: string): Name[] {
 }
 
 export function scanNames(text: string): Name[] {
-  return withoutFencedBlocks(text)
-    .replace(LINK, '$1')
-    .split('\n')
-    .flatMap((line, index) => namesOnLine(line).map(name => ({ name, foundAtLine: index + 1 })))
+  return proseLines(text).flatMap((line, index) => locateNames(line).map(({ name }) => ({ name, foundAtLine: index + 1 })))
+}
+
+export function proseLines(text: string): string[] {
+  return withoutFencedBlocks(text).replace(LINK, '$1').split('\n')
+}
+
+export function locateNames(line: string): LocatedName[] {
+  const names: LocatedName[] = []
+  PIECE.lastIndex = 0
+
+  for (let piece = PIECE.exec(line); piece !== null; piece = PIECE.exec(line)) {
+    const { code, word } = piece.groups ?? {}
+    const isTicked = code !== undefined
+    const expression = isTicked ? parse(untagged(code.trim())) : parse(unmarked(word ?? ''))
+    const span = { from: piece.index, to: piece.index + piece[0].length }
+    if (expression !== undefined) names.push(...countedSegments(expression, isTicked).map(name => ({ name, ...span })))
+  }
+
+  return names
 }
 
 export function uniqueNames(names: readonly Name[]): Name[] {
@@ -171,20 +193,6 @@ export function definitionLines(lines: readonly string[], line: number): string[
   const blank = block.findIndex(text => text.trim() === '')
 
   return blank === -1 ? block : block.slice(0, blank)
-}
-
-function namesOnLine(line: string): string[] {
-  const names: string[] = []
-  PIECE.lastIndex = 0
-
-  for (let piece = PIECE.exec(line); piece !== null; piece = PIECE.exec(line)) {
-    const { code, word } = piece.groups ?? {}
-    const isTicked = code !== undefined
-    const expression = isTicked ? parse(untagged(code.trim())) : parse(unmarked(word ?? ''))
-    if (expression !== undefined) names.push(...countedSegments(expression, isTicked))
-  }
-
-  return names
 }
 
 function countedSegments({ segments: written, call }: Expression, isTicked: boolean): string[] {

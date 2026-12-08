@@ -18,6 +18,7 @@ import {
 import { checkRunClaims, describeRunFailures, emptyRunLog, findRunClaims, noteRun, type RunLog } from './runs'
 import { emptySeen, noteText, wasOpened, type Seen } from './seen'
 import { describeTally, type Tally } from './tally'
+import { checkUseClaims, describeUseFailures, scanUseClaims, uniqueUseClaims, type UseClaim } from './uses'
 
 const MAX_BLOCKS_IN_A_ROW = 3
 const MAX_SUFFIX_MATCHES = 5
@@ -29,7 +30,7 @@ const PANE_TITLE = 'Receipts'
 const SEARCH_FLAGS = ['-nIwFz', '--no-color', '--untracked', '--full-name']
 const NO_MATCH = 1
 
-const latestLedger = atom({ plugin: 'receipts', key: 'ledger' } as const, null, { shape: 'ledger-2' })
+const latestLedger = atom({ plugin: 'receipts', key: 'ledger' } as const, null, { shape: 'ledger-3' })
 const isLedgerOpen = atom({ plugin: 'receipts', key: 'isLedgerOpen' } as const, false)
 
 type Loop = {
@@ -143,11 +144,13 @@ async function verdict(
   const claims = canSeeHistory ? findRunClaims(text) : []
   const runFailures = checkRunClaims(claims, loop.runs, text)
   const names = canSeeHistory ? uniqueNames([...scanNames(text), ...documents.flatMap(writtenNames)]) : []
-  const { named, failures: nameFailures } = await checkNames(names, hitFinder($, repository), lineReader($, repository), (path, lines) =>
-    wasOpened(loop.seen, path, lines),
-  )
-  const failed = failures.length + runFailures.length + nameFailures.length
-  const checked = { receipts, failures, claims, runFailures, runs: loop.runs, named, nameFailures }
+  const useClaims = canSeeHistory ? uniqueUseClaims([...scanUseClaims(text), ...documents.flatMap(writtenUseClaims)]) : []
+  const search = searchOnce(hitFinder($, repository), [...names, ...useClaims].map(({ name }) => name))
+  const wasSeen = (path: string, lines: readonly string[]) => wasOpened(loop.seen, path, lines)
+  const { named, failures: nameFailures } = await checkNames(names, search, lineReader($, repository), wasSeen)
+  const { claims: uses, failures: useFailures } = await checkUseClaims(useClaims, search, wasSeen)
+  const failed = failures.length + runFailures.length + nameFailures.length + useFailures.length
+  const checked = { receipts, failures, claims, runFailures, runs: loop.runs, named, nameFailures, uses, useFailures }
   const standing = { isSubagent: agentId !== undefined, hasReadHistory: canSeeHistory, maxSendBacks: MAX_BLOCKS_IN_A_ROW }
   const counts = {
     citations: receipts.length,
@@ -157,13 +160,15 @@ async function verdict(
     failedClaims: runFailures.length,
     names: named.length,
     failedNames: nameFailures.length,
+    uses: uses.length,
+    failedUses: useFailures.length,
     hasReadHistory: canSeeHistory,
     isSubagent: agentId !== undefined,
   }
 
   if (failed === 0) {
     const ledger = buildLedger(checked, loop.sentBack, { ...standing, outcome: 'held-up', sendBacks: loop.blocksInARow })
-    if (receipts.length + claims.length + named.length > 0) endStreak(loop)
+    if (receipts.length + claims.length + named.length + uses.length > 0) endStreak(loop)
 
     return { reason: undefined, tally: { ...counts, outcome: 'held-up' }, ledger }
   }
@@ -184,6 +189,7 @@ async function verdict(
   const reason = [
     ...(failures.length > 0 ? [describeFailures(failures, receipts.length)] : []),
     ...(nameFailures.length > 0 ? [describeNameFailures(nameFailures)] : []),
+    ...(useFailures.length > 0 ? [describeUseFailures(useFailures)] : []),
     ...(runFailures.length > 0 ? [describeRunFailures(runFailures)] : []),
   ].join('\n\n')
 
@@ -340,6 +346,21 @@ function writtenReceipts({ name, text, isOwnLine }: WrittenDocument): Receipt[] 
     ...receipt,
     writtenIn: name,
   }))
+}
+
+function writtenUseClaims({ name, text, isOwnLine }: WrittenDocument): UseClaim[] {
+  return scanUseClaims(text)
+    .filter(found => isOwnLine(found.foundAtLine))
+    .map(found => ({ ...found, writtenIn: name }))
+}
+
+function searchOnce(findHits: FindHits, names: readonly string[]): FindHits {
+  let found: ReturnType<FindHits> | undefined
+
+  return () => {
+    found ??= findHits([...new Set(names)])
+    return found
+  }
 }
 
 function writtenNames({ name, text, isOwnLine }: WrittenDocument): Name[] {

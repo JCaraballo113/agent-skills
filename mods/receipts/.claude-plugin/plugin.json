@@ -1,7 +1,7 @@
 {
   "name": "receipts",
-  "version": "0.6.0",
-  "description": "Checks every place where Claude or a subagent points at a line of a file (path:line, with or without quoted code) in a final message or a written document: the file exists, the lines exist, the quoted code is really there, and that agent opened those lines. Checks that a function, class or type it names was opened where the project defines it. Checks claims that tests, type-check, lint or build passed against the commands it ran. When something is wrong it asks Claude to fix the message, and it shows what it checked in a strip above the text box and a details panel (/receipts).",
+  "version": "0.7.0",
+  "description": "Checks every place where Claude or a subagent points at a line of a file (path:line, with or without quoted code) in a final message or a written document: the file exists, the lines exist, the quoted code is really there, and that agent opened those lines. Checks that a function, class or type it names was opened where the project defines it. Checks that a claim about where code is used (\"nothing else calls it\") comes after looking at every line where the name appears. Checks claims that tests, type-check, lint or build passed against the commands it ran. When something is wrong it asks Claude to fix the message, and it shows what it checked in a strip above the text box and a details panel (/receipts).",
   "author": {
     "name": "John Caraballo"
   },

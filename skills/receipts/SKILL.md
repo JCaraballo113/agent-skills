@@ -1,6 +1,6 @@
 ---
 name: receipts
-description: Point at code with file references the receipts plugin can check, `path:line` followed by the exact code in its own backticks, open where a function or type is defined before you say what it does, and report a test, type-check, lint or build result only from a run of your own. Use when writing a code review, audit, bug report or findings, when reporting that checks pass, and when briefing a subagent whose report points at code.
+description: Point at code with file references the receipts plugin can check, `path:line` followed by the exact code in its own backticks, open where a function or type is defined before you say what it does, look at every place a name appears before you say where it is used, and report a test, type-check, lint or build result only from a run of your own. Use when writing a code review, audit, bug report or findings, when reporting that checks pass, and when briefing a subagent whose report points at code.
 ---
 
 # Receipts
@@ -45,6 +45,19 @@ The plugin also reads the final message, and the documents that agent wrote, for
 
 If a name fails, the message comes back with the place each one is defined. Open those lines, then check what you said about the code against them. If the code does not do what you said, fix the claim or take it out.
 
+## Claims about where code is used
+
+The plugin also reads the final message, and the documents that agent wrote, for a claim about where a name from the code is used: "nothing else calls `enforce()`", "`limitFor` is unused", "the only caller of `enforce` is the nightly job", "all callers of `enforce` pass an order", "`enforce` has two call sites". A claim like that is about every place the name appears, so it is a guess unless you looked at every one. The plugin searches the project for the name as a whole word, and checks that the agent saw every line of code the search finds in this conversation.
+
+- **How to back the claim:** search the whole project for the name with a search that prints the matching lines, and read all of them. Lines you read in a file, saw in a diff, or wrote count too.
+- **Not enough:** a list of matching files, a search cut short, or a search of one folder when the name also appears in another.
+- **"It" works.** In "`enforce` checks the limit. Nothing else calls it." the claim is about `enforce`: the last name written before it in the same paragraph.
+- **One claim for each name:** the first one written.
+- **Keep the claim on one line.** A sentence that runs over two lines is not read.
+- **Left alone:** a question, a condition or a plan ("if nothing else calls it", "check whether anything uses it"), a report of what someone else said ("the subagent reported that nothing calls it"), "not used" with no word like "anywhere" ("not used in this branch"), a claim that names no code ("the legacy path is unused"), lines in documents, and everything inside a fenced code block or a quoted line (`>`).
+
+If a claim fails, the message comes back with the lines that were not looked at. Read them, then fix the claim if it is wrong.
+
 ## Claims that a command passed
 
 The plugin also reads the final message for a claim that tests, the type-check, lint or the build passed ("all 28 tests pass", "typecheck and lint are clean", "tsc exits 0"). It checks each claim against the commands that agent ran in this conversation:
@@ -57,13 +70,14 @@ Report a failing run as failing and the message goes through. For a result you d
 
 ## What it cannot check
 
-A real quote with a wrong conclusion passes. A file reference proves the line says what you quoted and that you saw it, not that the line means what you claimed. In the same way, opening where a function is defined proves you saw it, not that what you said about it is true. Before writing a claim someone will act on, follow the code one step further: open the function it calls, the value it reads, the caller that handles its result.
+A real quote with a wrong conclusion passes. A file reference proves the line says what you quoted and that you saw it, not that the line means what you claimed. In the same way, opening where a function is defined proves you saw it, not that what you said about it is true. And seeing every line where a name appears proves you looked, not that you counted the callers right. Before writing a claim someone will act on, follow the code one step further: open the function it calls, the value it reads, the caller that handles its result.
 
 Other limits:
 
 - A file reference inside a fenced code block is not checked, and a code block that is never closed hides everything after it.
 - A made-up path with no usual file ending (`tools/run:10`) is not checked: it looks the same as a host with a port.
-- Names from the code are only checked inside a git repository.
+- Names from the code, and claims about where code is used, are only checked inside a git repository.
+- The search finds a name as it is written. Code that reaches it another way is not found: a name built from a string, an export under another name, a call through an interface.
 - The plugin knows the usual ways to define a function, class, type or constant in TypeScript, JavaScript, Python, Go, Rust and Solidity. It does not find methods in Java, C# or C++, so those names are not checked.
 - A made-up name is not checked: it looks the same as a library name the project does not define.
 - A document written by a shell command is not checked. Write documents that carry file references with the Write and Edit tools.
