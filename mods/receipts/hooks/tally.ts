@@ -14,8 +14,8 @@ export type Tally = {
 export function describeTally(tally: Tally): string {
   const who = tally.isSubagent ? 'receipts (subagent report)' : 'receipts'
   const notes = [
-    ...(tally.unquotedCitations > 0 ? [`${counted(tally.unquotedCitations, 'citation')} had no quoted code`] : []),
-    ...(tally.hasReadHistory ? [] : ['history unreadable, so only the citations themselves were checked']),
+    ...(tally.unquotedCitations > 0 ? [`${tally.unquotedCitations} checked by line numbers only`] : []),
+    ...(tally.hasReadHistory ? [] : [UNREAD_NOTE]),
   ]
 
   return [`${who}: ${summary(tally)}`, ...notes].join(' · ')
@@ -23,18 +23,25 @@ export function describeTally(tally: Tally): string {
 
 function summary(tally: Tally): string {
   const checked = [
-    ...(tally.citations > 0 ? [counted(tally.citations, 'citation')] : []),
-    ...(tally.claims > 0 ? [counted(tally.claims, 'run claim')] : []),
+    ...(tally.citations > 0 ? [references(tally.citations)] : []),
+    ...(tally.claims > 0 ? [commandClaims(tally.claims)] : []),
   ].join(' and ')
+  const who = tally.isSubagent ? 'the subagent' : 'Claude'
   const failed = tally.failedCitations + tally.failedClaims
 
   if (checked === '') return 'nothing to check'
-  if (tally.outcome === 'held-up') return `checked ${checked}, all hold up`
-  if (tally.outcome === 'sent-back') return `checked ${checked}, sent back ${failed}`
+  if (tally.outcome === 'held-up') return `checked ${checked}, all correct`
+  if (tally.outcome === 'sent-back') return `checked ${checked}, asked ${who} to fix ${failed}`
 
-  return `checked ${checked}, let through with ${failed} still wrong`
+  return `checked ${checked}, shown with ${failed} still wrong`
 }
 
-function counted(count: number, noun: string): string {
-  return `${count} ${noun}${count === 1 ? '' : 's'}`
+export const UNREAD_NOTE = 'could not read the conversation, so only the file references themselves were checked'
+
+export function references(count: number): string {
+  return `${count} file ${count === 1 ? 'reference' : 'references'}`
+}
+
+export function commandClaims(count: number): string {
+  return count === 1 ? '1 claim about a command' : `${count} claims about commands`
 }

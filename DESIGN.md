@@ -110,8 +110,9 @@ There is no blue and no green.
 
 ## Layout
 
+- **Words on screen are plain.** The names in this document (band, ledger, send-back, citation, unquoted) are for the people building it. The screen says: file reference, claim about a command, correct, wrong, asked to fix, shown anyway, line numbers only, details.
 - **Band:** one 40 px row above the prompt: state mark, the mod's name, the verdict, counts, the send-back cells, and the ledger button.
-- **Ledger pane:** verdict block, then groups in this order: Do not hold up, Fixed after a send-back, Unquoted, Hold up. A footer says what the claims were checked against and what was not checked.
+- **Ledger pane:** verdict block, then groups in this order: Wrong, Fixed after being asked, Line numbers only, Correct. A footer says what the claims were checked against and what was not checked.
 - **Problem rows** are tall: mark, claim, quoted code or command output, and one sentence naming the problem.
 - **Rows that hold up** are one line with fixed columns: an 18 px margin cell for the mark, a 172 px claim column, then the quote. Long paths are cut at the start, long quotes at the end.
 
@@ -126,9 +127,9 @@ Small radii only, as listed under `rounded`. The send-back cells are 8 px square
 ## Components
 
 - **Logo:** a till receipt with a tick. Vermilion shape and ink tick on any ground. Keep clear space of half the mark's width, and do not use it under 16 px.
-- **Marks:** Lucide icons at 16 px. `check` holds up, `x` wrong, `eye-off` unopened, `circle-dashed` unquoted, `undo-2` sent back, `triangle-alert` let through.
+- **Marks:** Lucide icons at 16 px. `check` correct, `x` wrong, `eye-off` lines not opened, `circle-dashed` line numbers only, `undo-2` asked to fix, `triangle-alert` shown while still wrong.
 - **Correction:** the wrong number in the faint colour with a 1.5 px strike in the correction colour, then the right number in bold correction colour. Once fixed, the strike turns faint and the number turns to the text colour.
-- **Ledger button:** the app's native button. It reads "Open ledger" or "Close ledger".
+- **Ledger button:** the app's native button. It reads "Show details" or "Hide details".
 
 ## Do's and Don'ts
 
