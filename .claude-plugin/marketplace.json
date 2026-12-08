@@ -14,7 +14,7 @@
     {
       "name": "receipts",
       "source": "./mods/receipts",
-      "description": "Checks every file:line citation in Claude's and its subagents' final messages against the files on disk, and sends the message back when one does not match."
+      "description": "Checks every file:line citation in Claude's and its subagents' final messages and written documents against the files on disk and against what that agent actually opened, checks claims that tests, type-check, lint or build passed against the commands it ran, sends the message back when one does not hold up, and shows a tally of what it checked under the prompt."
     }
   ]
 }
