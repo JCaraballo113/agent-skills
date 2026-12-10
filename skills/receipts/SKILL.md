@@ -52,25 +52,34 @@ The plugin also reads the final message, and the documents that agent wrote, for
 - **How to back the claim:** search the whole project for the name with a search that prints the matching lines, and read all of them. Lines you read in a file, saw in a diff, or wrote count too.
 - **Not enough:** a list of matching files, a search cut short, or a search of one folder when the name also appears in another.
 - **"It" works.** In "`enforce` checks the limit. Nothing else calls it." the claim is about `enforce`: the last name written before it in the same paragraph.
-- **One claim for each name:** the first one written.
+- **"Nothing uses it" must match the search.** For "`limitFor` is unused", "`enforce` has no callers" or "nothing calls `enforce`", the search must find no line that uses the name. The line that defines the name, a comment and an import are not uses. When the search finds a use, say what uses it: "only `nightly` calls `enforce`".
+- **"Nothing else uses it" names the files.** For "nothing else calls it", "no other callers" or "not used anywhere else", name each file where the name is still used, anywhere in the same message: "`nightly` in `jobs.ts` calls `enforce`. Nothing else calls it."
+- **A claim about some uses** is only checked for the lines you looked at: one kind of use ("no longer imported"), one folder ("nothing in `src/` calls it"), and a claim with more after it ("never called with a null order", "unused outside its tests").
+- **One claim for each name:** the first one that says nothing uses it, or else the first one written.
 - **Keep the claim on one line.** A sentence that runs over two lines is not read.
 - **Left alone:** a question, a condition or a plan ("if nothing else calls it", "check whether anything uses it"), a report of what someone else said ("the subagent reported that nothing calls it"), "not used" with no word like "anywhere" ("not used in this branch"), a claim that names no code ("the legacy path is unused"), lines in documents, and everything inside a fenced code block or a quoted line (`>`).
 
-If a claim fails, the message comes back with the lines that were not looked at. Read them, then fix the claim if it is wrong.
+If a claim fails, the message comes back with the lines that were not looked at, or with the lines that use a name the message said nothing uses. Read them, then fix the claim if it is wrong.
 
 ## Claims that a command passed
 
-The plugin also reads the final message for a claim that tests, the type-check, lint or the build passed ("all 28 tests pass", "typecheck and lint are clean", "tsc exits 0"). It checks each claim against the commands that agent ran in this conversation:
+The plugin also reads the final message for a claim that tests, the type-check, lint or the build passed ("all 28 tests pass", "typecheck and lint are clean", "tsc exits 0", "I ran the tests and they pass"). It checks each claim against the commands that agent ran in this conversation:
 
-1. it ran a command of that kind;
+1. it ran a command of that kind. A command that only mentions the tool is not a run: printing a config file, asking for a version, installing a package, writing a commit message;
 2. the latest such run passed: no error exit, no failure line in the output, and for a test run behind a pipe, a result line in the output it kept;
-3. no code file changed after that run.
+3. every run of that kind that failed has passed again since, with the same command or a wider one. A run of one file, one folder or one test does not clear a failed run of the whole suite: run the failed command again;
+4. no code file changed after that run. A formatter that rewrites files, a code file moved or deleted, and a switch of branch count as changes;
+5. a number of tests in the claim ("all 190 tests pass") is no larger than the passing test runs showed.
 
-Report a failing run as failing and the message goes through. For a result you did not produce, name who did: "the subagent reported that the tests pass". A plan or a condition ("once the tests pass") is not a claim.
+"All checks pass" and "everything passes" are held to every kind of check you ran, and need at least one.
+
+Report a failing run as failing and the message goes through: say what fails now ("1 test still fails", "lint fails"). A failure you describe as over ("I fixed the failing case", "it failed at first"), a failure of another check, and "no failures" do not report a failing run.
+
+For a result you did not produce, name who did: "the subagent reported that the tests pass". A plan or a condition ("once the tests pass", "the tests should pass") is not a claim. A doubt covers only its own part of the sentence: "after the fix, which should cover nulls, all tests pass" is a claim.
 
 ## What it cannot check
 
-A real quote with a wrong conclusion passes. A file reference proves the line says what you quoted and that you saw it, not that the line means what you claimed. In the same way, opening where a function is defined proves you saw it, not that what you said about it is true. And seeing every line where a name appears proves you looked, not that you counted the callers right. Before writing a claim someone will act on, follow the code one step further: open the function it calls, the value it reads, the caller that handles its result.
+A real quote with a wrong conclusion passes. A file reference proves the line says what you quoted and that you saw it, not that the line means what you claimed. In the same way, opening where a function is defined proves you saw it, not that what you said about it is true. And seeing every line where a name appears proves you looked, not that you counted the callers right: only a claim that nothing uses a name is compared with the search. Before writing a claim someone will act on, follow the code one step further: open the function it calls, the value it reads, the caller that handles its result.
 
 Other limits:
 
@@ -82,6 +91,9 @@ Other limits:
 - A made-up name is not checked: it looks the same as a library name the project does not define.
 - A document written by a shell command is not checked. Write documents that carry file references with the Write and Edit tools.
 - A run in the background backs no claim. Run the check in the foreground before you report it.
+- A passing run clears an earlier failed run of the same kind when its command names no file, folder or filter the failed one lacked. So a failed `pnpm test:e2e` followed by a passing `pnpm test:unit` counts as passing.
+- A check run through a script the plugin does not know (`./scripts/test.sh`) is not seen as a run. Run the tool or the package script by name.
+- A use is told from a definition, a comment and an import by the look of the line. A re-export (`export default enforce`) counts as a use.
 - Claims about pushes, merges and deploys are not checked.
 
 ## Install the plugin

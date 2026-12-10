@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'claude-code/testing'
 import { findUseClaims } from '../hooks/uses'
-import { JOBS, NIGHTLY_JOB, ORDERS, ORDER_SERVICE, REVIEW, fakeDisk, ranCommand, read, stop, used } from './fakes'
+import { CACHE, JOBS, NIGHTLY_JOB, ORDERS, ORDER_SERVICE, REVIEW, fakeDisk, ranCommand, read, stop, used } from './fakes'
 
 const PROJECT = { [ORDERS]: ORDER_SERVICE, [JOBS]: NIGHTLY_JOB }
 const OPENED_ORDERS = read(ORDERS, ORDER_SERVICE)
@@ -71,7 +71,34 @@ describe('finding claims about where code is used', () => {
 
   test('keeps the sentence, the line it is on, and one claim for each name', () => {
     expect(findUseClaims('First.\nNothing else calls `enforce()`. `enforce` is unused.')).toEqual([
-      { name: 'enforce', text: 'Nothing else calls `enforce()`.', foundAtLine: 2 },
+      { name: 'enforce', text: 'Nothing else calls `enforce()`.', foundAtLine: 2, exceptIn: [] },
+    ])
+  })
+
+  test('tells a claim that nothing uses a name from a claim about some of its uses', () => {
+    const exceptIn = (message: string) => findUseClaims(message).map(claim => claim.exceptIn)
+
+    expect(exceptIn('`TTL_MS` is unused.')).toEqual([[]])
+    expect(exceptIn('`enforce` is unused, so it can go.')).toEqual([[]])
+    expect(exceptIn('`enforce` has no callers.')).toEqual([[]])
+    expect(exceptIn("`enforce` isn't used anywhere else.")).toEqual([[]])
+    expect(exceptIn('Only `nightly` calls `enforce`.')).toEqual([undefined])
+    expect(exceptIn('`enforce` is never called with a null order.')).toEqual([undefined])
+    expect(exceptIn('Nothing in the jobs folder calls `enforce`.')).toEqual([undefined])
+    expect(exceptIn('`OrderService` is no longer imported.')).toEqual([undefined])
+    expect(exceptIn('`enforce` is unused outside its tests.')).toEqual([undefined])
+  })
+
+  test('a claim that nothing else uses a name allows the files the message names', () => {
+    expect(findUseClaims('The job in jobs.ts calls `enforce`. Nothing else calls it.')).toEqual([
+      { name: 'enforce', text: 'Nothing else calls it.', foundAtLine: 1, exceptIn: ['jobs.ts'] },
+    ])
+    expect(findUseClaims('See jobs.ts. `enforce` is unused.').map(claim => claim.exceptIn)).toEqual([[]])
+  })
+
+  test('a claim that nothing uses a name is kept over an earlier claim about some of its uses', () => {
+    expect(findUseClaims('Only `nightly` calls `enforce`.\n\n`enforce` is unused.\n\n`enforce` is dead code.')).toEqual([
+      { name: 'enforce', text: '`enforce` is unused.', foundAtLine: 3, exceptIn: [] },
     ])
   })
 })
@@ -84,7 +111,7 @@ describe('checking a claim about where code is used', () => {
 
     expect(result.block).toBe(
       [
-        'receipts: you said where 1 name is used without looking at every place it appears.',
+        'receipts: 1 claim about where a name is used does not hold up.',
         '- `enforce` ("Nothing else calls `enforce()`."): not looked at: app/src/jobs.ts line 5',
         'Search the project for each name and read every line the search finds, then fix the claim if it is wrong. A list of matching files, or a search that was cut short, does not count.',
       ].join('\n'),
@@ -115,9 +142,50 @@ describe('checking a claim about where code is used', () => {
 
     const result = await $.classic.Stop(stop('`OrderService` is only used in `nightly`. `limitFor` has exactly two call sites.'))
 
-    expect(result.block).toContain('you said where 2 names are used without looking at every place they appear.')
+    expect(result.block).toContain('receipts: 2 claims about where a name is used do not hold up.')
     expect(result.block).toContain('- `OrderService` ("`OrderService` is only used in `nightly`."): not looked at: app/src/order.service.ts line 1')
     expect(result.block).toContain('- `limitFor` ("`limitFor` has exactly two call sites."): not looked at: app/src/order.service.ts line 3 and app/src/order.service.ts line 16')
+  })
+
+  test('a claim that nothing uses a name is sent back when the search finds a use', async ($, on) => {
+    fakeDisk(on, { files: PROJECT, history: [OPENED_ORDERS, read(JOBS, NIGHTLY_JOB), SEARCHED] })
+
+    const result = await $.classic.Stop(stop('`enforce` is unused.'))
+
+    expect(result.block).toBe(
+      [
+        'receipts: 1 claim about where a name is used does not hold up.',
+        '- `enforce` ("`enforce` is unused."): used at: app/src/jobs.ts line 5',
+        'Search the project for each name and read every line the search finds, then fix the claim if it is wrong. A list of matching files, or a search that was cut short, does not count.',
+        'Where the name is used, do not say that nothing uses it. Say what uses it, or say "nothing else" and name each file where it is still used.',
+      ].join('\n'),
+    )
+  })
+
+  test('saying nothing else uses it is sent back when the message does not name the file that does', async ($, on) => {
+    fakeDisk(on, { files: PROJECT, history: [OPENED_ORDERS, read(JOBS, NIGHTLY_JOB), SEARCHED] })
+
+    const result = await $.classic.Stop(stop(CLAIM))
+
+    expect(result.block).toContain('- `enforce` ("Nothing else calls `enforce()`."): used at: app/src/jobs.ts line 5')
+  })
+
+  test('saying nothing else uses it holds when the message names the file that does', async ($, on) => {
+    fakeDisk(on, { files: PROJECT, history: [OPENED_ORDERS, read(JOBS, NIGHTLY_JOB), SEARCHED] })
+
+    const result = await $.classic.Stop(stop('`nightly` in jobs.ts calls `enforce()`. Nothing else calls it.'))
+
+    expect(result.block).toBeUndefined()
+  })
+
+  test('the line that defines a name, a comment and an import are not uses', async ($, on) => {
+    const notes = '/repo/app/src/notes.ts'
+    const lines = "// TTL_MS is described here\nimport { TTL_MS } from '../../packages/core/src/cache'\n"
+    fakeDisk(on, { files: { [notes]: lines }, history: [read(CACHE), read(notes, lines)] })
+
+    const result = await $.classic.Stop(stop('`TTL_MS` is unused.'))
+
+    expect(result.block).toBeUndefined()
   })
 
   test('a name that appears only in documents has nothing left to look at', async ($, on) => {
@@ -185,9 +253,19 @@ describe('claims about where code is used, in the details panel', () => {
     await ui.unmount()
   })
 
-  test('lists a claim as correct, with how many places were seen', async ($, on) => {
+  test('says where a name is used when the message said nothing uses it', async ($, on) => {
     fakeDisk(on, { files: PROJECT, history: [OPENED_ORDERS, SEARCHED] })
     await $.classic.Stop(stop(CLAIM))
+
+    const ui = await $.ui.mount(PANE)
+
+    expect((await ui.find({ type: 'Text', text: /is used at/ }))?.text).toBe('enforce is used at app/src/jobs.ts line 5.')
+    await ui.unmount()
+  })
+
+  test('lists a claim as correct, with how many places were seen', async ($, on) => {
+    fakeDisk(on, { files: PROJECT, history: [OPENED_ORDERS, SEARCHED] })
+    await $.classic.Stop(stop('Only `nightly` calls `enforce()`.'))
 
     const ui = await $.ui.mount(PANE)
 

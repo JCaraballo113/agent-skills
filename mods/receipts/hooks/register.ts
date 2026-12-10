@@ -141,7 +141,7 @@ async function verdict(
     candidateReader($, cwd, repository),
     canSeeHistory ? (path, lines) => wasOpened(loop.seen, path, lines) : undefined,
   )
-  const claims = canSeeHistory ? findRunClaims(text) : []
+  const claims = canSeeHistory ? findRunClaims(text, loop.runs) : []
   const runFailures = checkRunClaims(claims, loop.runs, text)
   const names = canSeeHistory ? uniqueNames([...scanNames(text), ...documents.flatMap(writtenNames)]) : []
   const useClaims = canSeeHistory ? uniqueUseClaims([...scanUseClaims(text), ...documents.flatMap(writtenUseClaims)]) : []

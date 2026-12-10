@@ -156,9 +156,11 @@ function failedCitation(failure: Failure): Entry {
 
 function failedRunClaim({ claim, reason, command, output }: RunFailure): Entry {
   const problems = {
-    'not-run': `No ${claim.kind} command was run in this conversation.`,
+    'not-run': claim.isGeneral === true ? 'No check was run in this conversation.' : `No ${claim.kind} command was run in this conversation.`,
     failed: `The latest ${claim.kind} run failed and the message does not say so.`,
+    narrower: `A ${claim.kind} run failed and has not passed since. The run that passed after it covers less.`,
     stale: `Files changed after the last passing ${claim.kind} run.`,
+    count: 'More tests are claimed than the passing runs showed.',
   }
 
   return {
@@ -184,7 +186,7 @@ function fixedEntry(key: string, before: Entry | undefined, passing: Passing): E
     const use = passing.uses.find(candidate => `${USE_KEY}${candidate.name}` === key)
     if (use === undefined) return { mark: 'fixed', kind: 'use', claim: before.claim, problem: 'No longer claimed.' }
 
-    return { ...heldUse(use), mark: 'fixed', problem: 'Looked at after being asked.' }
+    return { ...heldUse(use), mark: 'fixed', problem: before.mark === 'wrong' ? 'Fixed after being asked.' : 'Looked at after being asked.' }
   }
   if (key.startsWith(NAME_KEY)) {
     const named = passing.names.find(candidate => `${NAME_KEY}${candidate.name}` === key)
@@ -235,14 +237,17 @@ function failedName({ named }: NameFailure): Entry {
   }
 }
 
-function failedUse({ claim, unseen }: UseFailure): Entry {
+function failedUse({ claim, unseen, used }: UseFailure): Entry {
   const unlooked = unseen.length === 1 ? 'That line was' : 'Those lines were'
 
   return {
-    mark: 'unopened',
+    mark: unseen.length > 0 ? 'unopened' : 'wrong',
     kind: 'use',
     claim: claim.text,
-    problem: `${claim.name} also appears at ${placesOf(unseen)}. ${unlooked} not looked at in this conversation.`,
+    problem:
+      unseen.length > 0
+        ? `${claim.name} also appears at ${placesOf(unseen)}. ${unlooked} not looked at in this conversation.`
+        : `${claim.name} is used at ${placesOf(used)}.`,
     ...(claim.writtenIn === undefined ? {} : { writtenIn: claim.writtenIn }),
   }
 }
