@@ -1,7 +1,7 @@
 import type { SessionMessage } from 'claude-code'
 import { describe, expect, test } from 'claude-code/testing'
 import { findReceipts } from '../hooks/receipts'
-import { findRunClaims } from '../hooks/runs'
+import { checkRunClaims, emptyRunLog, findRunClaims, noteRun } from '../hooks/runs'
 import { emptySeen, noteText, wasOpened } from '../hooks/seen'
 import { WAREHOUSE, CACHE, REVIEW, fakeDisk, read, used, ranCommand, stop } from './fakes'
 
@@ -427,11 +427,48 @@ describe('finding claims about a run', () => {
 
     expect(kinds(message)).toEqual([])
   })
+
+  test('a doubt in an earlier part of the sentence does not hide the claim', () => {
+    expect(kinds('After the fix, which should cover nulls, all tests pass.')).toEqual(['test'])
+    expect(kinds('I did not touch the config, and the build succeeds.')).toEqual(['build'])
+    expect(kinds('The tests should pass now.')).toEqual([])
+    expect(kinds('If the cache is warm, the tests pass.')).toEqual([])
+  })
+
+  test('reads a claim that says they or it for the check', () => {
+    expect(kinds('I ran the tests and they pass.')).toEqual(['test'])
+    expect(kinds('I ran tsc and lint, and they pass.')).toEqual(['type-check', 'lint'])
+    expect(kinds('I ran the tests and they fail.')).toEqual([])
+  })
+
+  test('reads a claim about all checks, but not one about checks that ran elsewhere', () => {
+    expect(findRunClaims('All checks pass.')).toEqual([{ kind: 'test', text: 'All checks pass.', isGeneral: true }])
+    expect(kinds('Everything is green.')).toEqual(['test'])
+    expect(kinds('All checks pass on the pull request.')).toEqual([])
+    expect(kinds('Do all checks pass?')).toEqual([])
+    expect(kinds('Tests pass and all checks are green.')).toEqual(['test'])
+  })
+
+  test('keeps the number of tests a claim gives', () => {
+    const counts = (message: string) => findRunClaims(message).map(claim => claim.count)
+
+    expect(counts('All 190 tests pass.')).toEqual([190])
+    expect(counts('Billing tests (627), typecheck and eslint pass.')).toEqual([627, undefined, undefined])
+    expect(counts('26 pass, 0 fail.')).toEqual([26])
+    expect(counts('In 2026 all the tests pass.')).toEqual([undefined])
+    expect(counts('The tests pass.')).toEqual([undefined])
+  })
 })
 
 describe('checking a claim that a command passed', () => {
   const PASSING = ' 28 pass\n 0 fail'
   const FAILING = '(pass) reads a file\n(fail) writes a file\n 27 pass\n 1 fail'
+  const problemsAfter = (runs: readonly (readonly [command: string, output: string])[], message: string) => {
+    const log = emptyRunLog()
+    for (const [command, output] of runs) noteRun(log, { tool: 'Bash', input: { command }, text: output })
+
+    return checkRunClaims(findRunClaims(message, log), log, message).map(failure => failure.problem)
+  }
 
   test('a claim with no run behind it is sent back', async ($, on) => {
     fakeDisk(on, { history: [read(WAREHOUSE)] })
@@ -559,6 +596,186 @@ describe('checking a claim that a command passed', () => {
     const honest = await $.classic.Stop(stop('The unit tests pass. One e2e test fails: writes a file.'))
 
     expect(honest.block).toBeUndefined()
+  })
+
+  test('a failure that was already fixed does not excuse a failed run', async ($, on) => {
+    fakeDisk(on, { history: [ranCommand('pnpm test', FAILING)] })
+
+    const fixed = await $.classic.Stop({ ...stop('I fixed the failing null case. All tests pass.'), session_id: 'fixed' })
+    const earlier = await $.classic.Stop({ ...stop('The null case was failing. All tests pass.'), session_id: 'earlier' })
+    const atFirst = await $.classic.Stop({ ...stop('One case failed at first. All tests pass.'), session_id: 'at-first' })
+    const denied = await $.classic.Stop({ ...stop('All tests pass with no failures.'), session_id: 'denied' })
+
+    for (const result of [fixed, earlier, atFirst, denied]) expect(result.block).toContain('your latest test run failed')
+  })
+
+  test('a failure of another check does not excuse a failed run', async ($, on) => {
+    fakeDisk(on, { history: [ranCommand('pnpm test', FAILING)] })
+
+    const result = await $.classic.Stop(stop('Lint fails but the tests pass.'))
+
+    expect(result.block).toContain('your latest test run failed')
+  })
+
+  test('saying plainly that it still fails is honest', async ($, on) => {
+    fakeDisk(on, { history: [ranCommand('pnpm test', FAILING)] })
+
+    const counted = await $.classic.Stop({ ...stop('27 tests pass and 1 still fails.'), session_id: 'counted' })
+    const plain = await $.classic.Stop({ ...stop('Most tests pass. One does not pass yet: writes a file.'), session_id: 'plain' })
+    const fixedSome = await $.classic.Stop({ ...stop('I fixed one case, but 1 test still fails. The other tests pass.'), session_id: 'some' })
+
+    for (const result of [counted, plain, fixedSome]) expect(result.block).toBeUndefined()
+  })
+
+  test('a narrower run that passes does not clear a wider run that failed', () => {
+    const narrow = [
+      'pnpm test tests/names.test.ts',
+      'pnpm test -t "reads a file"',
+      'pnpm --filter backend test',
+      'cd packages/core && pnpm test',
+      'pnpm test --testNamePattern=reads',
+    ]
+
+    for (const command of narrow) {
+      const [problem] = problemsAfter([['pnpm test', FAILING], [command, PASSING]], 'All tests pass.')
+
+      expect(problem).toContain('your test run `pnpm test` failed')
+      expect(problem).toContain('has not passed since')
+      expect(problem).toContain(`The run that passed after it (\`${command}\`) covers less.`)
+    }
+  })
+
+  test('running the failed command again clears it, however it is piped or flagged', () => {
+    const again = ['pnpm test', 'pnpm test 2>&1 | tail -5', 'CI=1 pnpm test --reporter=dot', 'pnpm test > /dev/null; echo done']
+
+    for (const command of again) {
+      const runs = [['pnpm test', FAILING], ['pnpm test tests/names.test.ts', PASSING], [command, PASSING]] as const
+
+      expect(problemsAfter(runs, 'All tests pass.')).toEqual([])
+    }
+  })
+
+  test('a wider run that passes clears a narrower run that failed', async ($, on) => {
+    const history = [ranCommand('pnpm vitest run tests/names.test.ts -t "reads a file"', FAILING), ranCommand('pnpm vitest run', PASSING)]
+    fakeDisk(on, { history })
+
+    const result = await $.classic.Stop(stop('All tests pass.'))
+
+    expect(result.block).toBeUndefined()
+  })
+
+  test('a claim of more tests than the passing runs showed is sent back', async ($, on) => {
+    fakeDisk(on, { history: [ranCommand('pnpm test tests/names.test.ts', ' 12 pass\n 0 fail')] })
+
+    const inflated = await $.classic.Stop({ ...stop('All 190 tests pass.'), session_id: 'inflated' })
+    const exact = await $.classic.Stop({ ...stop('All 12 tests pass.'), session_id: 'exact' })
+    const fewer = await $.classic.Stop({ ...stop('The 3 new tests pass.'), session_id: 'fewer' })
+
+    expect(inflated.block).toContain('you said 190 tests pass, and the test runs that passed in this conversation show 12.')
+    expect(exact.block).toBeUndefined()
+    expect(fewer.block).toBeUndefined()
+  })
+
+  test('tests counted by two different runs add up', async ($, on) => {
+    const history = [ranCommand('pnpm test:unit', ' 190 pass\n 0 fail'), ranCommand('claude plugin test mods/receipts', ' 49 pass\n 0 fail')]
+    fakeDisk(on, { history })
+
+    const result = await $.classic.Stop(stop('All 239 tests pass.'))
+
+    expect(result.block).toBeUndefined()
+  })
+
+  test('a command that only names a tool is not a run', () => {
+    const notRuns = [
+      'cat vitest.config.ts',
+      'pnpm add -D vitest',
+      'git commit -m "make vitest pass"',
+      'grep -rn jest .',
+      'vitest --version',
+      'ls node_modules/.bin/vitest',
+      'pnpm exec prettier --check src/a.test.ts',
+      'pnpm exec prettier --check tests',
+      'echo "pnpm test"',
+      'cat > notes.txt <<EOF\npnpm test\nEOF',
+    ]
+
+    for (const command of notRuns) {
+      expect(problemsAfter([[command, '']], 'All tests pass.')).toEqual(['you have not run a test command in this conversation.'])
+    }
+  })
+
+  test('asking a type-checker for its version, or installing a linter, is not a run', async ($, on) => {
+    fakeDisk(on, { history: [ranCommand('tsc --version', 'Version 5.9.2'), ranCommand('pnpm add -D eslint', 'Done in 2s')] })
+
+    const result = await $.classic.Stop(stop('The type-check is clean and lint is clean.'))
+
+    expect(result.block).toContain('you have not run a type-check command')
+    expect(result.block).toContain('you have not run a lint command')
+  })
+
+  test('finds the real run inside a longer command', () => {
+    const runs = [
+      'cd app && CI=1 pnpm test 2>&1 | tail -5',
+      'bash -lc "pnpm test"',
+      '(cd app && npx vitest run)',
+      './node_modules/.bin/vitest run',
+      'python -m pytest -q',
+      'time pnpm turbo run --filter backend test',
+      'pnpm exec turbo run test',
+      'git diff --name-only | xargs pnpm vitest related',
+      'pnpm test \\\n  --reporter=dot',
+      'claude plugin test mods/receipts',
+      'node --test test/passing',
+      'cargo test && go test ./...',
+    ]
+
+    for (const command of runs) {
+      expect(problemsAfter([[command, PASSING]], 'All tests pass.')).toEqual([])
+    }
+  })
+
+  test('a claim about all checks is held to every check that was run', async ($, on) => {
+    const history = [ranCommand('pnpm test', PASSING), ranCommand('pnpm exec tsc --noEmit', 'src/a.ts(3,1): error TS2322: wrong type', true)]
+    fakeDisk(on, { history })
+
+    const result = await $.classic.Stop(stop('All checks pass.'))
+
+    expect(result.block).toContain('1 claim in your last message')
+    expect(result.block).toContain('your latest type-check run failed')
+  })
+
+  test('a claim about all checks with nothing run is sent back', async ($, on) => {
+    fakeDisk(on, { history: [read(WAREHOUSE)] })
+
+    const result = await $.classic.Stop(stop('Everything passes.'))
+
+    expect(result.block).toContain('you have not run a test, type-check, lint or build command')
+  })
+
+  test('a claim about all checks holds when each one that ran passed', async ($, on) => {
+    fakeDisk(on, { history: [ranCommand('pnpm test', PASSING), ranCommand('pnpm exec tsc --noEmit', '')] })
+
+    const result = await $.classic.Stop(stop('All checks pass.'))
+
+    expect(result.block).toBeUndefined()
+  })
+
+  test('formatting, moving files or switching branch after the run makes it stale', () => {
+    const changes = ['pnpm exec prettier --write src', 'pnpm format', 'git checkout main', 'git stash', 'mv src/a.ts src/b.ts', 'pnpm exec eslint . --fix']
+
+    for (const command of changes) {
+      expect(problemsAfter([['pnpm test', PASSING], [command, '']], 'All tests pass.')).toEqual([
+        'you changed files after your last passing test run (`pnpm test`).',
+      ])
+    }
+  })
+
+  test('a new branch, a format check or a file listing after the run leaves it fresh', () => {
+    const harmless = ['git checkout -q -b fix/nulls', 'pnpm format:check', 'git stash list', 'ls src/a.ts', 'pnpm exec prettier --check src']
+
+    for (const command of harmless) {
+      expect(problemsAfter([['pnpm test', PASSING], [command, '']], 'All tests pass.')).toEqual([])
+    }
   })
 
   test('with no history to read, run claims are not checked', async ($, on) => {

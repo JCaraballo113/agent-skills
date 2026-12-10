@@ -20,7 +20,8 @@ This repo holds agent skills and Claude Code mods. The only part with a user int
 - the agent itself saw the cited lines (read, searched, saw in a diff, or wrote them); a subagent's report is not a read;
 - every function, class, type or constant the message names that the project defines: the agent saw the lines where it is defined;
 - every claim about where a name is used ("nothing else calls it", "it is unused", "all callers…"): the agent saw every line of code where the name appears;
-- a claim that tests, the type-check, lint or the build passed matches the latest such command the agent ran, with no code change after it.
+- a claim that nothing uses a name ("it is unused", "no callers") matches the search: no line uses the name, or for "nothing else" the message names the files that do;
+- a claim that tests, the type-check, lint or the build passed matches the commands the agent ran: a real run of that kind, the latest one passed, no failed run of the same or wider reach is still open, no code changed after it, and no more tests are claimed than the passing runs showed.
 
 Success is that a false or unchecked claim never reaches John looking like a checked one, and that he can see at a glance what was checked.
 
@@ -45,7 +46,7 @@ The checks are mechanical and run outside the model's context, so they cannot be
 
 ## Evidence on Hand
 
-- Source: `mods/receipts/hooks/` (`receipts.ts`, `seen.ts`, `names.ts`, `uses.ts`, `runs.ts`, `tally.ts`, `ledger.ts`, `marks.ts`, `draw.tsx`, `register.ts`), 190 tests in `mods/receipts/tests/`, and generated tests in `oracles/`.
+- Source: `mods/receipts/hooks/` (`receipts.ts`, `seen.ts`, `names.ts`, `uses.ts`, `runs.ts`, `tally.ts`, `ledger.ts`, `marks.ts`, `draw.tsx`, `register.ts`), 219 tests in `mods/receipts/tests/`, and generated tests in `oracles/`.
 - The format and the checks are described in `skills/receipts/SKILL.md`.
 - Brand and UI design: `mods/receipts/design/receipts.pen`, logo files in `mods/receipts/design/brand/`, tokens and rules in `DESIGN.md`.
 

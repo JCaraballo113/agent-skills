@@ -222,6 +222,19 @@ describe('the details panel', () => {
     await ui.unmount()
   })
 
+  test('says when a narrower run passed after a wider one failed', async ($, on) => {
+    fakeDisk(on, { history: [ranCommand('node --test', FAILING_RUN, true), ranCommand('node --test test/one.test.mjs', 'ℹ pass 1\nℹ fail 0')] })
+    await $.classic.Stop(stop('All tests pass.'))
+
+    const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+
+    expect((await ui.find({ type: 'Text', text: /^\$/ }))?.text).toBe('$ node --test')
+    expect((await ui.find({ type: 'Text', text: /has not passed since/ }))?.text).toBe(
+      'A test run failed and has not passed since. The run that passed after it covers less.',
+    )
+    await ui.unmount()
+  })
+
   test('says what was skipped when history could not be read', async ($, on) => {
     fakeDisk(on, { history: 'unreadable' })
     await $.classic.Stop(stop(RIGHT_LINE))
